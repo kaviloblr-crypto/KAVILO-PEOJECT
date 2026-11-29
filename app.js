@@ -3,7 +3,7 @@ function err(t){const e=Q('#toast');if(e){e.textContent=t;e.classList.add('show'
 function splash(){setTimeout(()=>location.href='login.html',3000)}
 function login(){Q('#send')?.addEventListener('click',()=>{const p=Q('#phone').value.trim();if(!/^[6-9]\d{9}$/.test(p))return err('Enter a valid 10-digit mobile number.');S({phone:p});Q('#otp').hidden=false;Q('#verify').hidden=false;Q('#send').hidden=true;err('Demo OTP: 123456. Live SMS is not configured.')});Q('#verify')?.addEventListener('click',()=>Q('#otp').value==='123456'?location.href='booking.html':err('Enter demo OTP 123456.'));Q('#guest')?.addEventListener('click',()=>location.href='booking.html')}
 function booking(){
- let trip='toAirport',cab='shared',passengers=1,terminal='',pickupCoords=null,dropCoords=null,suggestTimer=null,suggestRequest=0;
+ let trip='toAirport',cab='shared',passengers=1,terminal='',pickupCoords=null,dropCoords=null,selectedDropAddress='',suggestTimer=null,suggestRequest=0;
  const setSelected=(selector,attr,value)=>document.querySelectorAll(selector).forEach(el=>el.classList.toggle('selected',el.getAttribute(attr)===value));
  const photonBase='https://photon.komoot.io';
  const showMap=(target,lat,lng)=>{
@@ -62,7 +62,7 @@ function booking(){
   const value=Q('#drop').value.trim();if(value&&!dropCoords)geocodeForMap(value,'#dropMap','drop');
  });
  Q('#drop').addEventListener('input',()=>{
-  dropCoords=null;hideMap('#dropMap');clearSuggestions();
+  dropCoords=null;selectedDropAddress='';hideMap('#dropMap');clearSuggestions();
   const query=Q('#drop').value.trim(),token=++suggestRequest;
   if(suggestTimer)clearTimeout(suggestTimer);
   if(query.length<3)return;
@@ -94,7 +94,7 @@ function booking(){
     const list=Q('#dropSuggestions');list.innerHTML='';
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
     const typedWords=[...new Set(normalize(query).split(/\\s+/).filter(Boolean))];
-    const ranked=(data.features||[]).map((feature,index)=>{
+    const ranked=features.map((feature,index)=>{
      const coords=feature.geometry&&feature.geometry.coordinates,p=feature.properties||{},label=formatPhotonAddress(p);
      if(!coords||!label||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return null;
      const searchable=normalize([label,...Object.values(p)].join(' '));
@@ -105,7 +105,7 @@ function booking(){
     ranked.forEach(item=>{
      const option=document.createElement('button');option.type='button';option.className='address-suggestion';option.textContent=item.label;
      option.addEventListener('click',()=>{
-      Q('#drop').value=item.label;dropCoords={lat:Number(item.coords[1]),lng:Number(item.coords[0])};
+      Q('#drop').value=item.label;selectedDropAddress=item.label;dropCoords={lat:Number(item.coords[1]),lng:Number(item.coords[0])};
       showMap('#dropMap',dropCoords.lat,dropCoords.lng);clearSuggestions();
      });
      list.appendChild(option);
@@ -133,16 +133,29 @@ function booking(){
    button.disabled=false;button.textContent='Use my current location';
   },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
  });
- Q('#bookingForm').addEventListener('submit',e=>{
+ Q('#bookingForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const pickup=trip==='toAirport'?Q('#pickup').value.trim():'Terminal '+(terminal==='T1'?'1':'2');
   const drop=trip==='toAirport'?'Terminal '+(terminal==='T1'?'1':'2'):Q('#drop').value.trim();
   if(!terminal)return err('Please choose Terminal 1 or Terminal 2.');
   if(trip==='toAirport'&&!pickup)return err('Enter pickup address in Bengaluru.');
   if(trip==='fromAirport'&&!drop)return err('Enter drop address in Bengaluru.');
+  if(trip==='fromAirport'&&selectedDropAddress!==drop){
+   // No suggestion was selected: resolve the exact text typed now, never reuse
+   // coordinates from an unselected autocomplete result or an earlier blur lookup.
+   dropCoords=null;
+   try{
+    const best=await geocodeTypedDrop(drop);
+    if(best&&Q('#drop').value.trim()===drop){
+     dropCoords={lat:Number(best.coords[1]),lng:Number(best.coords[0])};
+     showMap('#dropMap',dropCoords.lat,dropCoords.lng);
+    }
+   }catch(error){console.warn('KAVILO typed destination geocoding failed:',error)}
+  }
   const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal};
   if(trip==='toAirport'&&pickupCoords){row.pickupLat=pickupCoords.lat;row.pickupLng=pickupCoords.lng}
-  if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
+  if(trip==='fromAirport'&&selectedDropAddress===drop&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
+  else if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
   localStorage.setItem(D,JSON.stringify(row));location.href='details.html';
  });
  draw();
