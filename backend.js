@@ -16,37 +16,35 @@ function basePickup(b){
  if(b.trip==='toAirport'&&b.timeMode==='exact')return minutes(b.date,b.timeChoice);
  return null;
 }
-function normalize(s){return (s||'').toLowerCase().replace(/kempegowda international airport \(blr\)/g,'airport').replace(/[^a-z0-9]/g,'').trim()}
+function actualLanding(b){const t=actualLanding(b);return t?plus(t,b.flightStatus==='delayed60'?60:0):null}\nfunction normalize(s){return (s||'').toLowerCase().replace(/kempegowda international airport \(blr\)/g,'airport').replace(/[^a-z0-9]/g,'').trim()}
 function calculate(rows){
  const result=rows.map(b=>({...b,basePickupMs:basePickup(b),pickupMs:basePickup(b),groupId:null,groupLabel:'Not grouped',routeStops:[],groupDelayMinutes:0}));
  const inbound=result.filter(b=>b.cab==='shared'&&b.trip==='fromAirport'&&b.flightLandingTime&&minutes(b.date,b.flightLandingTime));
  const byRoute={};
  inbound.forEach(b=>{const k=b.date+'|'+normalize(b.drop);(byRoute[k]||(byRoute[k]=[])).push(b)});
  Object.values(byRoute).forEach(list=>{
-  list.sort((a,b)=>minutes(a.date,a.flightLandingTime)-minutes(b.date,b.flightLandingTime));
+  list.sort((a,b)=>actualLanding(a)-actualLanding(b));
   const pools=[];
   list.forEach(b=>{
    const t=minutes(b.date,b.flightLandingTime);
    let target=null;
-   for(const p of pools){const first=p.members[0],firstT=minutes(first.date,first.flightLandingTime),same=p.members.some(x=>x.terminal===b.terminal);
+   for(const p of pools){const first=p.members[0],firstT=actualLanding(first),same=p.members.some(x=>x.terminal===b.terminal);
     const gap=Math.abs(t-firstT)/60000;
-    const sameTerminalGap=Math.min(...p.members.filter(x=>x.terminal===b.terminal).map(x=>Math.abs(t-minutes(x.date,x.flightLandingTime))/60000),Infinity);
+    const sameTerminalGap=Math.min(...p.members.filter(x=>x.terminal===b.terminal).map(x=>Math.abs(t-actualLanding(x))/60000),Infinity);
     const otherTerminalGap=Math.min(...p.members.filter(x=>x.terminal!==b.terminal).map(x=>Math.abs(t-minutes(x.date,x.flightLandingTime))/60000),Infinity);
     if(sameTerminalGap<=45||otherTerminalGap<=60){target=p;break}
    }
    if(!target){target={members:[]};pools.push(target)}target.members.push(b);
   });
   pools.forEach((p,idx)=>{
-   const active=p.members.filter(x=>x.flightStatus!=='delayed60');
-   const removed=p.members.filter(x=>x.flightStatus==='delayed60');
+   const active=p.members;
    const groupId='SC-'+p.members[0].date.replaceAll('-','')+'-'+String(idx+1).padStart(2,'0');
-   const ordered=[...active].sort((a,b)=>minutes(a.date,a.flightLandingTime)-minutes(b.date,b.flightLandingTime));
-   const base=ordered.length?plus(minutes(ordered[0].date,ordered[0].flightLandingTime),25):null;
+   const ordered=[...active].sort((a,b)=>actualLanding(a)-actualLanding(b));
+   const base=ordered.length?plus(actualLanding(ordered[0]),25):null;
    const delay=active.some(x=>x.flightStatus==='delayed30')?15:0;
    const stops=[];
    ordered.forEach(x=>{if(!stops.includes(x.terminal))stops.push(x.terminal)});
-   ordered.forEach((x,i)=>{x.groupId=groupId;x.groupLabel=groupId;x.groupDelayMinutes=delay;x.pickupMs=base?plus(base,delay):x.basePickupMs;x.routeStops=stops.length>1?stops:stops.length?[stops[0]]:[];x.groupPosition=i+1;x.groupSize=ordered.length;x.groupStatus=delay?'Group adjusted +15 min':'Scheduled'});
-   removed.forEach((x,i)=>{x.groupId=groupId+'-NEXT';x.groupLabel='Next group / separate cab';x.pickupMs=plus(minutes(x.date,x.flightLandingTime),25);x.groupDelayMinutes=0;x.routeStops=[x.terminal];x.groupPosition=1;x.groupSize=1;x.groupStatus='Moved out · 1 hour+ delay'});
+   ordered.forEach((x,i)=>{x.groupId=groupId;x.groupLabel=groupId;x.groupDelayMinutes=delay;x.pickupMs=base?plus(base,delay):x.basePickupMs;x.routeStops=stops.length>1?stops:stops.length?[stops[0]]:[];x.groupPosition=i+1;x.groupSize=ordered.length;x.groupStatus=x.flightStatus==='delayed60'?'Moved to next group after 1 hour+ delay':(delay?'Group adjusted +15 min':'Scheduled')});
   });
  });
  result.forEach(b=>{
