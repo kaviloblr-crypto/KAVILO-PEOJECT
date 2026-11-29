@@ -131,8 +131,17 @@ function details(){
    if(!slotReady){await updateSlot();if(!slotReady)return err('Pickup slot is still being calculated. Please try Continue again.')}
    timeChoice=slot.value;
    const route=routeInfo||await getRouteMinutes();travelMinutes=route.totalMinutes;roadTravelMinutes=route.roadMinutes;travelTimeSource=route.source;
-   if(slotStartMs<=Date.now()){showTimingWarning('This pickup slot has already passed. Please select a later flight.');window.alert('This pickup slot has already passed. Please select a later flight.');}
-   if(slotStartMs-Date.now()<120*60000)window.alert('Shared cab must be booked at least 2 hours before pickup time.');
+   if(slotEndMs<=Date.now()){
+    const message='This pickup slot has already passed. Please select a later flight.';
+    showTimingWarning(message);
+    window.alert(message);
+    return;
+   }
+   if(slotStartMs-Date.now()<120*60000){
+    const message='Shared cab must be booked at least 2 hours before pickup time.';
+    showTimingWarning(message);
+    window.alert(message);
+   }
   }
   if(!timeChoice)return err('Please select a pickup time.');
   const id='KVL'+Date.now().toString().slice(-8);
