@@ -6,6 +6,48 @@ function booking(){
  let trip='toAirport',cab='shared',passengers=1,terminal='',pickupCoords=null,dropCoords=null,selectedDropAddress='',suggestTimer=null,suggestRequest=0;
  const setSelected=(selector,attr,value)=>document.querySelectorAll(selector).forEach(el=>el.classList.toggle('selected',el.getAttribute(attr)===value));
  const photonBase='https://photon.komoot.io';
+ // Keep every forward Photon lookup inside the Bengaluru service area.
+ const bengaluruBounds={west:77.35,south:12.75,east:77.95,north:13.25};
+ const photonSearchUrl=(query,limit=20)=>photonBase+'/api/?limit='+limit+'&lang=en&countrycode=IN&bbox='+[bengaluruBounds.west,bengaluruBounds.south,bengaluruBounds.east,bengaluruBounds.north].join(',')+'&q='+encodeURIComponent(query);
+ const inBengaluruIndia=(feature)=>{
+  const coords=feature&&feature.geometry&&feature.geometry.coordinates,p=feature&&feature.properties||{};
+  if(!coords||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return false;
+  const lng=Number(coords[0]),lat=Number(coords[1]);
+  if(lng<bengaluruBounds.west||lng>bengaluruBounds.east||lat<bengaluruBounds.south||lat>bengaluruBounds.north)return false;
+  const country=String(p.country||'').trim().toLowerCase(),countryCode=String(p.countrycode||p.country_code||'').trim().toLowerCase();
+  const state=String(p.state||'').trim().toLowerCase();
+  if(country&&country!=='india'&&country!=='भारत')return false;
+  if(countryCode&&countryCode!=='in')return false;
+  if(state&&!['karnataka','ಕರ್ನಾಟಕ'].includes(state))return false;
+  return true;
+ };
+ const normalizeAddress=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const bestPhotonMatch=(features,query)=>{
+  const words=[...new Set(normalizeAddress(query).split(/\s+/).filter(Boolean))];
+  const ranked=(features||[]).filter(inBengaluruIndia).map((feature,index)=>{
+   const p=feature.properties||{},label=formatPhotonAddress(p),searchable=normalizeAddress([label,...Object.values(p)].join(' '));
+   const matchedWords=words.reduce((n,word)=>n+(searchable.includes(word)?1:0),0);
+   const exactPhrase=normalizeAddress(label).includes(normalizeAddress(query))?1:0;
+   return {feature,coords:feature.geometry.coordinates,label,index,matchedWords,exactPhrase};
+  }).filter(item=>item.label).sort((a,b)=>b.matchedWords-a.matchedWords||b.exactPhrase-a.exactPhrase||a.index-b.index);
+  const best=ranked[0];
+  // Do not attach a pin to an unrelated result when Photon lacks the typed shop/address.
+  if(!best||best.matchedWords<Math.min(2,words.length))return null;
+  return best;
+ };
+ const geocodeTypedDrop=async(address)=>{
+  let q=String(address||'').trim();if(!q)return null;
+  if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
+  const response=await fetch(photonSearchUrl(q,20),{mode:'cors',cache:'no-store'});
+  if(!response.ok)throw new Error('Photon typed-address lookup failed');
+  const data=await response.json();
+  let match=bestPhotonMatch(data.features||[],address);
+  if(!match&&q!==address){
+   const retry=await fetch(photonSearchUrl(address,20),{mode:'cors',cache:'no-store'});
+   if(retry.ok){const retryData=await retry.json();match=bestPhotonMatch(retryData.features||[],address)}
+  }
+  return match;
+ };
  const showMap=(target,lat,lng)=>{
   const map=Q(target);if(!map)return;
   const pad=0.008,bbox=[lng-pad,lat-pad,lng+pad,lat+pad].join('%2C');
@@ -48,9 +90,9 @@ function booking(){
   try{
    let q=String(address||'').trim();if(!q)return;
    if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
-   const response=await fetch(photonBase+'/api/?limit=1&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(q),{mode:'cors'});
+   const response=await fetch(photonSearchUrl(q,20),{mode:'cors'});
    if(!response.ok)return;
-   const data=await response.json(),coords=data&&data.features&&data.features[0]&&data.features[0].geometry&&data.features[0].geometry.coordinates;
+   const data=await response.json(),match=bestPhotonMatch(data.features||[],address),coords=match&&match.coords;
    if(!coords||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return;
    if(which==='pickup'&&trip==='toAirport'&&Q('#pickup').value.trim()===address){pickupCoords={lat:Number(coords[1]),lng:Number(coords[0])};showMap(target,pickupCoords.lat,pickupCoords.lng)}
    if(which==='drop'&&trip==='fromAirport'&&Q('#drop').value.trim()===address){dropCoords={lat:Number(coords[1]),lng:Number(coords[0])};showMap(target,dropCoords.lat,dropCoords.lng)}
@@ -58,9 +100,6 @@ function booking(){
  };
  Q('#pickup').addEventListener('input',()=>{pickupCoords=null;hideMap('#pickupMap')});
  Q('#pickup').addEventListener('blur',()=>{const value=Q('#pickup').value.trim();if(value&&!pickupCoords)geocodeForMap(value,'#pickupMap','pickup')});
- Q('#drop').addEventListener('blur',()=>{
-  const value=Q('#drop').value.trim();if(value&&!dropCoords)geocodeForMap(value,'#dropMap','drop');
- });
  Q('#drop').addEventListener('input',()=>{
   dropCoords=null;selectedDropAddress='';hideMap('#dropMap');clearSuggestions();
   const query=Q('#drop').value.trim(),token=++suggestRequest;
@@ -72,36 +111,36 @@ function booking(){
     if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
     else if(!/karnataka/i.test(q))q+=', Karnataka, India';
     else if(!/india/i.test(q))q+=', India';
-    const response=await fetch(photonBase+'/api/?limit=20&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(q),{mode:'cors'});
+    const response=await fetch(photonSearchUrl(q,20),{mode:'cors'});
     if(!response.ok)throw new Error('Photon request failed');
     const data=await response.json();if(token!==suggestRequest||trip!=='fromAirport')return;
-    let features=data.features||[];
+    let features=(data.features||[]).filter(inBengaluruIndia);
     if(features.length<5){
      try{
-      const broadResponse=await fetch(photonBase+'/api/?limit=20&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(query),{mode:'cors'});
+      const broadResponse=await fetch(photonSearchUrl(query,20),{mode:'cors'});
       if(broadResponse.ok){
        const broadData=await broadResponse.json();
        if(token!==suggestRequest||trip!=='fromAirport')return;
        const seen=new Set(features.map(feature=>JSON.stringify(feature.geometry&&feature.geometry.coordinates)));
        features=features.concat((broadData.features||[]).filter(feature=>{
-        const coords=feature.geometry&&feature.geometry.coordinates,key=JSON.stringify(coords);
-        if(!coords||seen.has(key))return false;
+        if(!inBengaluruIndia(feature))return false;
+        const key=JSON.stringify(feature.geometry.coordinates);
+        if(seen.has(key))return false;
         seen.add(key);return true;
        }));
       }
      }catch(error){console.warn('KAVILO Photon broad address lookup failed:',error)}
     }
     const list=Q('#dropSuggestions');list.innerHTML='';
-    const normalize=value=>String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-    const typedWords=[...new Set(normalize(query).split(/\\s+/).filter(Boolean))];
+    const typedWords=[...new Set(normalizeAddress(query).split(/\s+/).filter(Boolean))];
     const ranked=features.map((feature,index)=>{
      const coords=feature.geometry&&feature.geometry.coordinates,p=feature.properties||{},label=formatPhotonAddress(p);
      if(!coords||!label||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return null;
-     const searchable=normalize([label,...Object.values(p)].join(' '));
+     const searchable=normalizeAddress([label,...Object.values(p)].join(' '));
      const matchedWords=typedWords.reduce((count,word)=>count+(searchable.includes(word)?1:0),0);
-     const exactPhrase=normalize(label).includes(normalize(query))?1:0;
+     const exactPhrase=normalizeAddress(label).includes(normalizeAddress(query))?1:0;
      return {feature,coords,label,index,matchedWords,exactPhrase};
-    }).filter(Boolean).sort((a,b)=>b.matchedWords-a.matchedWords||b.exactPhrase-a.exactPhrase||a.index-b.index);
+    }).filter(Boolean).sort((a,b)=>b.matchedWords-a.matchedWords||b.exactPhrase-a.exactPhrase||a.index-b.index).slice(0,5);
     ranked.forEach(item=>{
      const option=document.createElement('button');option.type='button';option.className='address-suggestion';option.textContent=item.label;
      option.addEventListener('click',()=>{
@@ -141,9 +180,8 @@ function booking(){
   if(trip==='toAirport'&&!pickup)return err('Enter pickup address in Bengaluru.');
   if(trip==='fromAirport'&&!drop)return err('Enter drop address in Bengaluru.');
   if(trip==='fromAirport'&&selectedDropAddress!==drop){
-   // No suggestion was selected: resolve the exact text typed now, never reuse
-   // coordinates from an unselected autocomplete result or an earlier blur lookup.
-   dropCoords=null;
+   // Preserve the user's typed destination; only attach coordinates for a relevant Bengaluru match.
+   dropCoords=null;hideMap('#dropMap');
    try{
     const best=await geocodeTypedDrop(drop);
     if(best&&Q('#drop').value.trim()===drop){
@@ -154,8 +192,7 @@ function booking(){
   }
   const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal};
   if(trip==='toAirport'&&pickupCoords){row.pickupLat=pickupCoords.lat;row.pickupLng=pickupCoords.lng}
-  if(trip==='fromAirport'&&selectedDropAddress===drop&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
-  else if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
+  if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
   localStorage.setItem(D,JSON.stringify(row));location.href='details.html';
  });
  draw();
