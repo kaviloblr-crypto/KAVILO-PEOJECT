@@ -10,11 +10,17 @@ function booking(){
   setSelected('[data-trip]','data-trip',trip);
   setSelected('[data-cab]','data-cab',cab);
   document.querySelectorAll('.terminal-choice').forEach(el=>el.classList.toggle('selected',el.dataset.terminal===terminal));
-  const toCity=trip==='fromAirport';
-  Q('#pickupInputWrap').hidden=toCity;
-  Q('#pickupTerminalWrap').hidden=!toCity;
-  Q('#dropInputWrap').hidden=!toCity;
-  Q('#dropTerminalWrap').hidden=toCity;
+  if(trip==='toAirport'){
+   Q('#pickupInputWrap').hidden=false;
+   Q('#pickupTerminalWrap').hidden=true;
+   Q('#dropInputWrap').hidden=true;
+   Q('#dropTerminalWrap').hidden=false;
+  }else{
+   Q('#pickupInputWrap').hidden=true;
+   Q('#pickupTerminalWrap').hidden=false;
+   Q('#dropInputWrap').hidden=false;
+   Q('#dropTerminalWrap').hidden=true;
+  }
   Q('#passengerCount').textContent=passengers;
   Q('#minus').disabled=passengers<=1;
   Q('#plus').disabled=passengers>=3;
