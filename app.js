@@ -108,7 +108,7 @@ function details(){
   slot.innerHTML='';slot.add(new Option(label,label));slot.value=label;slotReady=true;
   const routeText=route.source==='OSRM'?'OSRM road estimate: '+route.roadMinutes+' min + 30 min extra buffer.':'Route lookup unavailable ('+route.reason+'); using 90-minute fallback travel time.';
   Q('#timeHelp').textContent=routeText+' Your cab may arrive anytime in this 1-hour slot. The driver will call 10–15 minutes before arrival.';
-  if(slotEndMs<=Date.now())showTimingWarning('This pickup slot has already passed. Please select a later flight.');
+  if(slotStartMs<=Date.now())showTimingWarning('This pickup slot has already passed. Please select a later flight.');
  };
  if(cityShared){
   slot.add(new Option('Pickup slot will appear here',''));
@@ -131,7 +131,7 @@ function details(){
    if(!slotReady){await updateSlot();if(!slotReady)return err('Pickup slot is still being calculated. Please try Continue again.')}
    timeChoice=slot.value;
    const route=routeInfo||await getRouteMinutes();travelMinutes=route.totalMinutes;roadTravelMinutes=route.roadMinutes;travelTimeSource=route.source;
-   if(slotEndMs<=Date.now()){showTimingWarning('This pickup slot has already passed. Please select a later flight.');window.alert('This pickup slot has already passed. Please select a later flight.');}
+   if(slotStartMs<=Date.now()){showTimingWarning('This pickup slot has already passed. Please select a later flight.');window.alert('This pickup slot has already passed. Please select a later flight.');}
    if(slotStartMs-Date.now()<120*60000)window.alert('Shared cab must be booked at least 2 hours before pickup time.');
   }
   if(!timeChoice)return err('Please select a pickup time.');
