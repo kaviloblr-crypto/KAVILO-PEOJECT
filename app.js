@@ -47,8 +47,8 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
    try{
     const item=await reverse(lat,lon);
     if(expectedToken!==undefined&&expectedToken!==token)return;
-    input.value=item.display_name;coords={lat:Number(lat),lng:Number(lon)};notify();
-   }catch(error){if(expectedToken===undefined||expectedToken===token)console.warn('KAVILO Nominatim reverse lookup:',error)}
+    input.value=item.display_name;coords={lat:Number(lat),lng:Number(lon)};notify();return true;
+   }catch(error){if(expectedToken===undefined||expectedToken===token)console.warn('KAVILO Nominatim reverse lookup:',error);return false}
   };
   const setPosition=(lat,lon,{address,zoom=16}={})=>{
    lat=Number(lat);lon=Number(lon);
@@ -88,7 +88,7 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
    getCoords:()=>coords?{lat:coords.lat,lng:coords.lng}:null,
    setLocation:async(lat,lon)=>{
     if(!setPosition(lat,lon))return false;
-    const current=++token;await reverseAt(Number(lat),Number(lon),current);return true;
+    const current=++token;return await reverseAt(Number(lat),Number(lon),current);
    },
    setPosition:(lat,lon,address)=>setPosition(lat,lon,{address}),
    geocode:async address=>{const item=await geocode(address);if(item)setPosition(Number(item.lat),Number(item.lon),{address});return item},
@@ -113,8 +113,8 @@ function booking(){
   Q('#pickupInputWrap').hidden=trip!=='toAirport';Q('#pickupTerminalWrap').hidden=trip!=='fromAirport';
   Q('#dropInputWrap').hidden=trip!=='fromAirport';Q('#dropTerminalWrap').hidden=trip!=='toAirport';
   Q('#useLocation').hidden=trip!=='toAirport';
-  if(trip==='toAirport'){dropPicker.hide();pickupPicker.invalidate()}
-  else{pickupPicker.hide();dropPicker.invalidate()}
+  if(trip==='toAirport'){dropPicker.hide();if(pickupCoords)pickupPicker.show();else pickupPicker.hide();pickupPicker.invalidate()}
+  else{pickupPicker.hide();if(dropCoords)dropPicker.show();else dropPicker.hide();dropPicker.invalidate()}
   Q('#passengerCount').textContent=passengers;Q('#minus').disabled=passengers<=1;Q('#plus').disabled=passengers>=3;
  };
  document.querySelectorAll('[data-trip]').forEach(el=>el.addEventListener('click',()=>{trip=el.dataset.trip;terminal='';draw()}));
