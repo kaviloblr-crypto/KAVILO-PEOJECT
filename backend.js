@@ -4,8 +4,8 @@ const KEY='kavilo_bookings_v1',pad=n=>String(n).padStart(2,'0');
 const FARE_CONFIG={
  currency:'INR',
  sharedMaxPassengers:3,
- baseFare:{shared:0,sedan:0,suv:0},
- perKmRate:{shared:0,sedan:0,suv:0},
+ baseFare:{shared:null,sedan:null,suv:null},
+ perKmRate:{shared:null,sedan:null,suv:null},
  /* Approximate one-way road distance from Kempegowda International Airport (BLR). Update as needed. */
  zoneDistancesKm:{
   'hsr layout':48,'electronic city':55,'whitefield':45,'hebbal':30,'indiranagar':40,'koramangala':42,'jayanagar':42,'yelahanka':20,'mg road':35,'marathahalli':42,'sarjapur road':55,'sarjapur':55,'rajajinagar':38,'banashankari':50,'airport':0
@@ -22,7 +22,7 @@ function pretty(ms){if(!ms)return 'Pending flight timing';return new Date(ms).to
 function plus(ms,n){return ms+n*60000}
 function zoneFor(address){const s=String(address||'').toLowerCase();for(const [zone,km] of Object.entries(FARE_CONFIG.zoneDistancesKm)){if(zone!=='airport'&&s.includes(zone))return {zone,km}}return null}
 function distanceForRoute(pickup,drop){const p=zoneFor(pickup),d=zoneFor(drop);if(p&&/kempegowda|blr|airport/i.test(drop))return p.km;if(d&&/kempegowda|blr|airport/i.test(pickup))return d.km;if(p&&d)return Math.round(Math.abs(p.km-d.km)*0.72+12);return null}
-function quoteFare({pickup,drop,cab,vehicle='sedan',passengers=1}){const distanceKm=distanceForRoute(pickup,drop),kind=cab==='shared'?'shared':vehicle;const baseFare=Number(FARE_CONFIG.baseFare[kind]||0),rate=Number(FARE_CONFIG.perKmRate[kind]||0),distanceFare=distanceKm===null?null:distanceKm*rate;const configured=distanceKm!==null&&baseFare>0&&rate>0;const wholeRide=distanceFare===null?null:baseFare+distanceFare;const perPerson=cab==='shared'&&wholeRide!==null?wholeRide/FARE_CONFIG.sharedMaxPassengers:null;const totalFare=cab==='shared'&&wholeRide!==null?perPerson*Math.max(1,Math.min(3,Number(passengers)||1)):wholeRide;return {distanceKm,baseFare,distanceFare,totalFare,perPerson,configured,currency:FARE_CONFIG.currency,formula:cab==='shared'?'(Base Fare + Distance × Per KM Rate) ÷ 3 × Passengers':'Base Fare + (Distance × Per KM Rate)'} }
+function quoteFare({pickup,drop,cab,vehicle='sedan',passengers=1}){const distanceKm=distanceForRoute(pickup,drop),kind=cab==='shared'?'shared':vehicle;const baseRaw=FARE_CONFIG.baseFare[kind],rateRaw=FARE_CONFIG.perKmRate[kind];const configured=distanceKm!==null&&baseRaw!==null&&rateRaw!==null;const factor=cab==='shared'?Math.max(1,Math.min(3,Number(passengers)||1))/FARE_CONFIG.sharedMaxPassengers:1;const baseFare=configured?Number(baseRaw)*factor:null;const distanceFare=configured?distanceKm*Number(rateRaw)*factor:null;const totalFare=configured?baseFare+distanceFare:null;const perPerson=cab==='shared'&&configured?totalFare/Math.max(1,Number(passengers)||1):null;return {distanceKm,baseFare,distanceFare,totalFare,perPerson,configured,currency:FARE_CONFIG.currency,formula:cab==='shared'?'(Base Fare + Distance × Per KM Rate) ÷ 3 × Selected Passengers':'Base Fare + (Distance × Per KM Rate)'} }
 function basePickup(b){if(b.trip==='toAirport'&&b.departureTime){const dep=minutes(b.date,b.departureTime);return dep?plus(dep,-120-(Number(b.travelMinutes)||45)):null}if(b.trip==='fromAirport'&&b.timeMode==='slot'){const m=(b.timeChoice||'').match(/^(\d{1,2}):(\d{2})/);if(m){let h=Number(m[1]),n=Number(m[2]);if(/PM/i.test(b.timeChoice)&&h<12)h+=12;if(/AM/i.test(b.timeChoice)&&h===12)h=0;return minutes(b.date,pad(h)+':'+pad(n))}}if(b.trip==='fromAirport'&&b.timeMode==='exact')return minutes(b.date,b.timeChoice);if(b.trip==='toAirport'&&b.timeMode==='exact')return minutes(b.date,b.timeChoice);return null}
 function actualLanding(b){const t=minutes(b.date,b.flightLandingTime);return t?plus(t,b.flightStatus==='delayed60'?60:0):null}
 function normalize(s){return (s||'').toLowerCase().replace(/kempegowda international airport \(blr\)/g,'airport').replace(/[^a-z0-9]/g,'').trim()}
