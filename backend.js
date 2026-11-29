@@ -49,7 +49,7 @@ function calculate(rows){
   });
  });
  result.forEach(b=>{
-  if(!b.groupId){b.pickupMs=b.basePickupMs;b.groupLabel=b.cab==='personal'?'Private ride':(b.trip==='toAirport'?'Airport drop-off':'Awaiting flight grouping');b.routeStops=b.trip==='fromAirport'?[b.terminal]:[]}
+  if(!b.groupId){b.pickupMs=(b.trip==='fromAirport'&&b.cab==='shared')?null:b.basePickupMs;b.groupLabel=b.cab==='personal'?'Private ride':(b.trip==='toAirport'?'Airport drop-off':'Awaiting flight grouping');b.routeStops=b.trip==='fromAirport'?[b.terminal]:[]}
   b.updatedPickupTime=hm(b.pickupMs);b.updatedPickupLabel=pretty(b.pickupMs);
  });
  return result;
