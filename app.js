@@ -1,84 +1,120 @@
+/* Shared keyless Bengaluru location picker. Reusable by future panels via KaviloLocationPicker.create(). */
+window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
+ const bounds={west:77.30,south:12.70,east:77.85,north:13.20};
+ let queue=Promise.resolve(),lastRequestAt=0;
+ const inside=(lat,lon)=>Number.isFinite(Number(lat))&&Number.isFinite(Number(lon))&&Number(lon)>=bounds.west&&Number(lon)<=bounds.east&&Number(lat)>=bounds.south&&Number(lat)<=bounds.north;
+ const inIndiaBengaluru=item=>{
+  const a=item&&item.address||{},lat=Number(item&&item.lat),lon=Number(item&&item.lon);
+  return inside(lat,lon)&&String(a.country_code||'').toLowerCase()==='in'&&(!a.state||/karnataka/i.test(a.state));
+ };
+ const request=url=>{
+  const run=async()=>{
+   const wait=Math.max(0,1000-(Date.now()-lastRequestAt));
+   if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+   lastRequestAt=Date.now();
+   const response=await fetch(url,{mode:'cors',cache:'no-store'});
+   if(!response.ok)throw new Error('Nominatim HTTP '+response.status);
+   return response.json();
+  };
+  const task=queue.then(run,run);queue=task.catch(()=>{});return task;
+ };
+ const search=async query=>{
+  const q=String(query||'').trim();if(!q)return [];
+  const params=new URLSearchParams({format:'jsonv2',q,addressdetails:'1',limit:'5',viewbox:'77.30,12.70,77.85,13.20',bounded:'1',countrycodes:'in',lat:'12.97',lon:'77.59'});
+  const rows=await request('https://nominatim.openstreetmap.org/search?'+params.toString());
+  return (Array.isArray(rows)?rows:[]).filter(inIndiaBengaluru).slice(0,5);
+ };
+ const reverse=async(lat,lon)=>{
+  if(!inside(lat,lon))throw new Error('Choose a pickup location within Bengaluru.');
+  const params=new URLSearchParams({format:'jsonv2',lat:String(lat),lon:String(lon),zoom:'18',addressdetails:'1'});
+  const item=await request('https://nominatim.openstreetmap.org/reverse?'+params.toString());
+  if(!item||!inIndiaBengaluru(item)||!item.display_name)throw new Error('Address not found within Bengaluru.');
+  return item;
+ };
+ const geocode=async query=>{const rows=await search(query);return rows[0]||null};
+ const create=options=>{
+  const input=document.getElementById(options.inputId),list=document.getElementById(options.suggestionsId),mapEl=document.getElementById(options.mapId);
+  if(!input||!list||!mapEl||!window.L)throw new Error('Location picker elements or Leaflet are unavailable.');
+  let coords=null,marker=null,timer=null,token=0,visible=false;
+  const map=L.map(mapEl,{zoomControl:true}).setView([12.97,77.59],12);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,tileSize:256,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+  const markerIcon=L.divIcon({className:'kavilo-location-marker',html:'<span></span>',iconSize:[22,22],iconAnchor:[11,11]});
+  const notify=()=>options.onChange&&options.onChange(coords?{lat:coords.lat,lng:coords.lng}:null);
+  const clearList=()=>{list.innerHTML='';list.hidden=true};
+  const show=()=>{mapEl.hidden=false;visible=true;requestAnimationFrame(()=>map.invalidateSize())};
+  const hide=()=>{mapEl.hidden=true;visible=false;};
+  const reverseAt=async(lat,lon,expectedToken)=>{
+   try{
+    const item=await reverse(lat,lon);
+    if(expectedToken!==undefined&&expectedToken!==token)return;
+    input.value=item.display_name;coords={lat:Number(lat),lng:Number(lon)};notify();
+   }catch(error){if(expectedToken===undefined||expectedToken===token)console.warn('KAVILO Nominatim reverse lookup:',error)}
+  };
+  const setPosition=(lat,lon,{address,zoom=16}={})=>{
+   lat=Number(lat);lon=Number(lon);
+   if(!inside(lat,lon))return false;
+   coords={lat,lng:lon};
+   if(!marker)marker=L.marker([lat,lon],{draggable:true,icon:markerIcon}).addTo(map);
+   else marker.setLatLng([lat,lon]);
+   marker.off('dragend').on('dragend',()=>{
+    const p=marker.getLatLng();if(!inside(p.lat,p.lng)){if(coords)marker.setLatLng([coords.lat,coords.lng]);return}
+    const current=++token;coords={lat:p.lat,lng:p.lng};notify();reverseAt(p.lat,p.lng,current);
+   });
+   show();map.setView([lat,lon],zoom);if(address)input.value=address;notify();
+   return true;
+  };
+  map.on('click',event=>{const p=event.latlng;if(!inside(p.lat,p.lng))return;setPosition(p.lat,p.lng);const current=++token;reverseAt(p.lat,p.lng,current)});
+  input.addEventListener('input',()=>{
+   token++;coords=null;notify();clearList();if(timer)clearTimeout(timer);
+   if(marker){map.removeLayer(marker);marker=null}hide();
+   const q=input.value.trim();if(q.length<3)return;
+   const current=token;
+   timer=setTimeout(async()=>{
+    try{
+     const rows=await search(q);if(current!==token)return;
+     rows.forEach(item=>{
+      const button=document.createElement('button');button.type='button';button.className='address-suggestion';button.textContent=item.display_name;
+      button.addEventListener('click',()=>{
+       token++;input.value=item.display_name;clearList();setPosition(Number(item.lat),Number(item.lon),{address:item.display_name});
+      });
+      list.appendChild(button);
+     });
+     list.hidden=!list.children.length;
+    }catch(error){if(current===token)console.warn('KAVILO Nominatim suggestions failed:',error)}
+   },500);
+  });
+  input.addEventListener('keydown',event=>{if(event.key==='Escape')clearList()});
+  return {
+   getCoords:()=>coords?{lat:coords.lat,lng:coords.lng}:null,
+   setLocation:async(lat,lon)=>{
+    if(!setPosition(lat,lon))return false;
+    const current=++token;await reverseAt(Number(lat),Number(lon),current);return true;
+   },
+   setPosition:(lat,lon,address)=>setPosition(lat,lon,{address}),
+   geocode:async address=>{const item=await geocode(address);if(item)setPosition(Number(item.lat),Number(item.lon),{address});return item},
+   clear:()=>{token++;coords=null;notify();clearList();if(marker){map.removeLayer(marker);marker=null}hide()},
+   show,hide,invalidate:()=>{if(visible)map.invalidateSize()}
+  };
+ };
+ return {create,search,reverse,geocode,inside,bounds};
+})();
 const K='kavilo',D='kavilo_booking_draft',G=()=>JSON.parse(localStorage.getItem(K)||'{}'),S=o=>localStorage.setItem(K,JSON.stringify({...G(),...o})),Q=s=>document.querySelector(s);
 function err(t){const e=Q('#toast');if(e){e.textContent=t;e.classList.add('show')}}
 function splash(){setTimeout(()=>location.href='login.html',3000)}
 function login(){Q('#send')?.addEventListener('click',()=>{const p=Q('#phone').value.trim();if(!/^[6-9]\d{9}$/.test(p))return err('Enter a valid 10-digit mobile number.');S({phone:p});Q('#otp').hidden=false;Q('#verify').hidden=false;Q('#send').hidden=true;err('Demo OTP: 123456. Live SMS is not configured.')});Q('#verify')?.addEventListener('click',()=>Q('#otp').value==='123456'?location.href='booking.html':err('Enter demo OTP 123456.'));Q('#guest')?.addEventListener('click',()=>location.href='booking.html')}
 function booking(){
- let trip='toAirport',cab='shared',passengers=1,terminal='',pickupCoords=null,dropCoords=null,selectedDropAddress='',suggestTimer=null,suggestRequest=0;
+ let trip='toAirport',cab='shared',passengers=1,terminal='',pickupCoords=null,dropCoords=null;
  const setSelected=(selector,attr,value)=>document.querySelectorAll(selector).forEach(el=>el.classList.toggle('selected',el.getAttribute(attr)===value));
- const photonBase='https://photon.komoot.io';
- // Keep every forward Photon lookup inside the Bengaluru service area.
- const bengaluruBounds={west:77.35,south:12.75,east:77.95,north:13.25};
- const photonSearchUrl=(query,limit=20)=>photonBase+'/api/?limit='+limit+'&lang=en&countrycode=IN&bbox='+[bengaluruBounds.west,bengaluruBounds.south,bengaluruBounds.east,bengaluruBounds.north].join(',')+'&q='+encodeURIComponent(query);
- const inBengaluruIndia=(feature)=>{
-  const coords=feature&&feature.geometry&&feature.geometry.coordinates,p=feature&&feature.properties||{};
-  if(!coords||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return false;
-  const lng=Number(coords[0]),lat=Number(coords[1]);
-  if(lng<bengaluruBounds.west||lng>bengaluruBounds.east||lat<bengaluruBounds.south||lat>bengaluruBounds.north)return false;
-  const country=String(p.country||'').trim().toLowerCase(),countryCode=String(p.countrycode||p.country_code||'').trim().toLowerCase();
-  const state=String(p.state||'').trim().toLowerCase();
-  if(country&&country!=='india'&&country!=='भारत')return false;
-  if(countryCode&&countryCode!=='in')return false;
-  if(state&&!['karnataka','ಕರ್ನಾಟಕ'].includes(state))return false;
-  return true;
- };
- const normalizeAddress=value=>String(value||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
- const bestPhotonMatch=(features,query)=>{
-  const words=[...new Set(normalizeAddress(query).split(/\s+/).filter(Boolean))];
-  const ranked=(features||[]).filter(inBengaluruIndia).map((feature,index)=>{
-   const p=feature.properties||{},label=formatPhotonAddress(p),searchable=normalizeAddress([label,...Object.values(p)].join(' '));
-   const matchedWords=words.reduce((n,word)=>n+(searchable.includes(word)?1:0),0);
-   const exactPhrase=normalizeAddress(label).includes(normalizeAddress(query))?1:0;
-   return {feature,coords:feature.geometry.coordinates,label,index,matchedWords,exactPhrase};
-  }).filter(item=>item.label).sort((a,b)=>b.matchedWords-a.matchedWords||b.exactPhrase-a.exactPhrase||a.index-b.index);
-  const best=ranked[0];
-  // Do not attach a pin to an unrelated result when Photon lacks the typed shop/address.
-  if(!best||best.matchedWords<Math.max(2,Math.ceil(words.length*0.3)))return null;
-  return best;
- };
- const geocodeTypedDrop=async(address)=>{
-  let q=String(address||'').trim();if(!q)return null;
-  if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
-  const response=await fetch(photonSearchUrl(q,20),{mode:'cors',cache:'no-store'});
-  if(!response.ok)throw new Error('Photon typed-address lookup failed');
-  const data=await response.json();
-  let match=bestPhotonMatch(data.features||[],address);
-  if(!match&&q!==address){
-   const retry=await fetch(photonSearchUrl(address,20),{mode:'cors',cache:'no-store'});
-   if(retry.ok){const retryData=await retry.json();match=bestPhotonMatch(retryData.features||[],address)}
-  }
-  return match;
- };
- const showMap=(target,lat,lng)=>{
-  const map=Q(target);if(!map)return;
-  const pad=0.008,bbox=[lng-pad,lat-pad,lng+pad,lat+pad].join('%2C');
-  map.src='https://www.openstreetmap.org/export/embed.html?bbox='+bbox+'&layer=mapnik&marker='+lat+'%2C'+lng;
-  map.hidden=false;
- };
- const hideMap=target=>{const map=Q(target);if(map){map.hidden=true;map.removeAttribute('src')}};
- const formatPhotonAddress=(p)=>{
-  const street=[p.housenumber,p.street].filter(Boolean).join(' ');
-  return [street,p.name&&p.name!==street?p.name:'',p.locality,p.district,p.city,p.state,p.postcode,p.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ');
- };
- const setCoords=(which,lat,lng)=>{
-  const target=which==='pickup'?'#pickupMap':'#dropMap';
-  if(which==='pickup')pickupCoords={lat:Number(lat),lng:Number(lng)};
-  else dropCoords={lat:Number(lat),lng:Number(lng)};
-  showMap(target,Number(lat),Number(lng));
- };
- const clearSuggestions=()=>{const list=Q('#dropSuggestions');if(list){list.innerHTML='';list.hidden=true}};
+ const pickupPicker=window.KaviloLocationPicker.create({inputId:'pickup',suggestionsId:'pickupSuggestions',mapId:'pickupMap',onChange:value=>{pickupCoords=value}});
+ const dropPicker=window.KaviloLocationPicker.create({inputId:'drop',suggestionsId:'dropSuggestions',mapId:'dropMap',onChange:value=>{dropCoords=value}});
  const draw=()=>{
   setSelected('[data-trip]','data-trip',trip);setSelected('[data-cab]','data-cab',cab);
   document.querySelectorAll('.terminal-choice').forEach(el=>el.classList.toggle('selected',el.dataset.terminal===terminal));
   Q('#pickupInputWrap').hidden=trip!=='toAirport';Q('#pickupTerminalWrap').hidden=trip!=='fromAirport';
   Q('#dropInputWrap').hidden=trip!=='fromAirport';Q('#dropTerminalWrap').hidden=trip!=='toAirport';
   Q('#useLocation').hidden=trip!=='toAirport';
-  if(trip==='toAirport'){
-   hideMap('#dropMap');clearSuggestions();
-   if(pickupCoords)showMap('#pickupMap',pickupCoords.lat,pickupCoords.lng);
-  }else{
-   hideMap('#pickupMap');
-   if(dropCoords)showMap('#dropMap',dropCoords.lat,dropCoords.lng);
-  }
+  if(trip==='toAirport'){dropPicker.hide();pickupPicker.invalidate()}
+  else{pickupPicker.hide();dropPicker.invalidate()}
   Q('#passengerCount').textContent=passengers;Q('#minus').disabled=passengers<=1;Q('#plus').disabled=passengers>=3;
  };
  document.querySelectorAll('[data-trip]').forEach(el=>el.addEventListener('click',()=>{trip=el.dataset.trip;terminal='';draw()}));
@@ -86,90 +122,18 @@ function booking(){
  document.querySelectorAll('.terminal-choice').forEach(el=>el.addEventListener('click',()=>{terminal=el.dataset.terminal;draw()}));
  Q('#minus').addEventListener('click',()=>{passengers=Math.max(1,passengers-1);draw()});
  Q('#plus').addEventListener('click',()=>{passengers=Math.min(3,passengers+1);draw()});
- const geocodeForMap=async(address,target,which)=>{
-  try{
-   let q=String(address||'').trim();if(!q)return;
-   if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
-   const response=await fetch(photonSearchUrl(q,20),{mode:'cors'});
-   if(!response.ok)return;
-   const data=await response.json(),match=bestPhotonMatch(data.features||[],address),coords=match&&match.coords;
-   if(!coords||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return;
-   if(which==='pickup'&&trip==='toAirport'&&Q('#pickup').value.trim()===address){pickupCoords={lat:Number(coords[1]),lng:Number(coords[0])};showMap(target,pickupCoords.lat,pickupCoords.lng)}
-   if(which==='drop'&&trip==='fromAirport'&&Q('#drop').value.trim()===address){dropCoords={lat:Number(coords[1]),lng:Number(coords[0])};showMap(target,dropCoords.lat,dropCoords.lng)}
-  }catch(error){console.warn('KAVILO Photon map lookup failed:',error)}
- };
- Q('#pickup').addEventListener('input',()=>{pickupCoords=null;hideMap('#pickupMap')});
- Q('#pickup').addEventListener('blur',()=>{const value=Q('#pickup').value.trim();if(value&&!pickupCoords)geocodeForMap(value,'#pickupMap','pickup')});
- Q('#drop').addEventListener('input',()=>{
-  dropCoords=null;selectedDropAddress='';hideMap('#dropMap');clearSuggestions();
-  const query=Q('#drop').value.trim(),token=++suggestRequest;
-  if(suggestTimer)clearTimeout(suggestTimer);
-  if(query.length<3)return;
-  suggestTimer=setTimeout(async()=>{
-   try{
-    let q=query;
-    if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
-    else if(!/karnataka/i.test(q))q+=', Karnataka, India';
-    else if(!/india/i.test(q))q+=', India';
-    const response=await fetch(photonSearchUrl(q,20),{mode:'cors'});
-    if(!response.ok)throw new Error('Photon request failed');
-    const data=await response.json();if(token!==suggestRequest||trip!=='fromAirport')return;
-    let features=(data.features||[]).filter(inBengaluruIndia);
-    if(features.length<5){
-     try{
-      const broadResponse=await fetch(photonSearchUrl(query,20),{mode:'cors'});
-      if(broadResponse.ok){
-       const broadData=await broadResponse.json();
-       if(token!==suggestRequest||trip!=='fromAirport')return;
-       const seen=new Set(features.map(feature=>JSON.stringify(feature.geometry&&feature.geometry.coordinates)));
-       features=features.concat((broadData.features||[]).filter(feature=>{
-        if(!inBengaluruIndia(feature))return false;
-        const key=JSON.stringify(feature.geometry.coordinates);
-        if(seen.has(key))return false;
-        seen.add(key);return true;
-       }));
-      }
-     }catch(error){console.warn('KAVILO Photon broad address lookup failed:',error)}
-    }
-    const list=Q('#dropSuggestions');list.innerHTML='';
-    const typedWords=[...new Set(normalizeAddress(query).split(/\s+/).filter(Boolean))];
-    const ranked=features.map((feature,index)=>{
-     const coords=feature.geometry&&feature.geometry.coordinates,p=feature.properties||{},label=formatPhotonAddress(p);
-     if(!coords||!label||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return null;
-     const searchable=normalizeAddress([label,...Object.values(p)].join(' '));
-     const matchedWords=typedWords.reduce((count,word)=>count+(searchable.includes(word)?1:0),0);
-     const exactPhrase=normalizeAddress(label).includes(normalizeAddress(query))?1:0;
-     return {feature,coords,label,index,matchedWords,exactPhrase};
-    }).filter(Boolean).sort((a,b)=>b.matchedWords-a.matchedWords||b.exactPhrase-a.exactPhrase||a.index-b.index).slice(0,5);
-    ranked.forEach(item=>{
-     const option=document.createElement('button');option.type='button';option.className='address-suggestion';option.textContent=item.label;
-     option.addEventListener('click',()=>{
-      Q('#drop').value=item.label;selectedDropAddress=item.label;dropCoords={lat:Number(item.coords[1]),lng:Number(item.coords[0])};
-      showMap('#dropMap',dropCoords.lat,dropCoords.lng);clearSuggestions();
-     });
-     list.appendChild(option);
-    });
-    list.hidden=!list.children.length;
-   }catch(error){console.warn('KAVILO Photon address suggestions failed:',error)}
-  },300);
- });
  Q('#useLocation').addEventListener('click',()=>{
-  if(!navigator.geolocation){err('Could not get location. Please type address manually.');return}
+  if(!navigator.geolocation){err('Location is not available. Please type your pickup address.');return}
   const button=Q('#useLocation');button.disabled=true;button.textContent='Getting your location…';
   navigator.geolocation.getCurrentPosition(async position=>{
    try{
-    const lat=Number(position.coords.latitude),lng=Number(position.coords.longitude);
-    const response=await fetch(photonBase+'/reverse?lat='+encodeURIComponent(lat)+'&lon='+encodeURIComponent(lng)+'&lang=en',{mode:'cors'});
-    if(!response.ok)throw new Error('Reverse geocoding failed');
-    const data=await response.json(),feature=data&&data.features&&data.features[0];
-    const address=feature?formatPhotonAddress(feature.properties||{}):'';
-    if(!address)throw new Error('Address not found');
-    Q('#pickup').value=address;pickupCoords={lat,lng};showMap('#pickupMap',lat,lng);
-   }catch(error){err('Could not get location. Please type address manually.')}
-   finally{button.disabled=false;button.textContent='Use my current location'}
+    const ok=await pickupPicker.setLocation(position.coords.latitude,position.coords.longitude);
+    if(!ok)throw new Error('Current location is outside Bengaluru.');
+   }catch(error){err(error.message||'Could not get location. Please type address manually.')}
+   finally{button.disabled=false;button.textContent='Use My Location'}
   },()=>{
-   err('Could not get location. Please type address manually.');
-   button.disabled=false;button.textContent='Use my current location';
+   err('Could not get location. Please allow location access or type your pickup address.');
+   button.disabled=false;button.textContent='Use My Location';
   },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
  });
  Q('#bookingForm').addEventListener('submit',async e=>{
@@ -179,17 +143,11 @@ function booking(){
   if(!terminal)return err('Please choose Terminal 1 or Terminal 2.');
   if(trip==='toAirport'&&!pickup)return err('Enter pickup address in Bengaluru.');
   if(trip==='fromAirport'&&!drop)return err('Enter drop address in Bengaluru.');
-  if(trip==='fromAirport'&&selectedDropAddress!==drop){
-   // Preserve the user's typed destination; only attach coordinates for a relevant Bengaluru match.
-   dropCoords=null;hideMap('#dropMap');
-   try{
-    const best=await geocodeTypedDrop(drop);
-    if(best&&Q('#drop').value.trim()===drop){
-     dropCoords={lat:Number(best.coords[1]),lng:Number(best.coords[0])};
-     showMap('#dropMap',dropCoords.lat,dropCoords.lng);
-    }
-   }catch(error){console.warn('KAVILO typed destination geocoding failed:',error)}
-  }
+  const submit=Q('#bookingForm').querySelector('[type="submit"]');submit.disabled=true;
+  try{
+   if(trip==='toAirport'&&!pickupCoords)await pickupPicker.geocode(pickup);
+   if(trip==='fromAirport'&&!dropCoords)await dropPicker.geocode(drop);
+  }catch(error){console.warn('KAVILO typed location lookup failed:',error)}
   const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal};
   if(trip==='toAirport'&&pickupCoords){row.pickupLat=pickupCoords.lat;row.pickupLng=pickupCoords.lng}
   if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
@@ -219,18 +177,14 @@ function details(){
     let address=String(d.pickup||'').trim();
     if(!address)throw new Error('Pickup address is empty');
     if(!/bengaluru|bangalore/i.test(address))address+=', Bengaluru, Karnataka, India';
-    // Photon is used for browser-friendly OpenStreetMap geocoding; Nominatim's public
-    // service can reject browser-origin requests under its usage policy.
+    // Use the same bounded Nominatim geocoder as the booking location picker.
     let coords;
     if(Number.isFinite(Number(d.pickupLat))&&Number.isFinite(Number(d.pickupLng))){
      coords=[Number(d.pickupLng),Number(d.pickupLat)];
     }else{
-     const geoUrl='https://photon.komoot.io/api/?limit=1&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(address);
-     const geoResponse=await fetch(geoUrl,{mode:'cors',cache:'no-store'});
-     if(!geoResponse.ok)throw new Error('OpenStreetMap geocoding HTTP '+geoResponse.status);
-     const geo=await geoResponse.json();
-     coords=geo&&geo.features&&geo.features[0]&&geo.features[0].geometry&&geo.features[0].geometry.coordinates;
-     if(!coords||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))throw new Error('Pickup address could not be geocoded');
+     const geo=await window.KaviloLocationPicker.geocode(address);
+     coords=geo?[Number(geo.lon),Number(geo.lat)]:null;
+     if(!coords||!Number.isFinite(coords[0])||!Number.isFinite(coords[1]))throw new Error('Pickup address could not be geocoded within Bengaluru');
     }
     const routeUrl='https://router.project-osrm.org/route/v1/driving/'+Number(coords[0])+','+Number(coords[1])+';77.7066,13.1986?overview=false&alternatives=false&steps=false';
     const routeResponse=await fetch(routeUrl,{mode:'cors',cache:'no-store'});

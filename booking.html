@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KAVILO | Book Your Ride</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="icon" type="image/jpeg" href="assets/kavilo-logo.jpg">
 </head>
 <body data-page="booking">
@@ -21,7 +22,7 @@
 </div>
 <div class="fresh-field">
 <label>Pickup Location</label>
-<div id="pickupInputWrap"><input id="pickup" type="text" placeholder="Enter pickup address in Bengaluru" autocomplete="street-address"><button type="button" id="useLocation" class="location-button">Use my current location</button><iframe id="pickupMap" class="location-map" title="Pickup location map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe></div>
+<div id="pickupInputWrap"><div class="suggestion-wrap"><input id="pickup" type="text" placeholder="Enter pickup address in Bengaluru" autocomplete="off" aria-autocomplete="list" aria-controls="pickupSuggestions"><div id="pickupSuggestions" class="address-suggestions" role="listbox" hidden></div></div><button type="button" id="useLocation" class="location-button">Use My Location</button><div id="pickupMap" class="location-map" role="application" aria-label="Pickup location map" hidden></div></div>
 <div id="pickupTerminalWrap" class="fresh-options terminal-options" hidden>
 <button type="button" class="fresh-option terminal-choice" data-terminal="T1">Terminal 1</button>
 <button type="button" class="fresh-option terminal-choice" data-terminal="T2">Terminal 2</button>
@@ -29,7 +30,7 @@
 </div>
 <div class="fresh-field">
 <label>Drop Location</label>
-<div id="dropInputWrap" hidden><div class="suggestion-wrap"><input id="drop" type="text" placeholder="Enter drop address in Bengaluru" autocomplete="off" aria-autocomplete="list" aria-controls="dropSuggestions"><div id="dropSuggestions" class="address-suggestions" role="listbox" hidden></div></div><iframe id="dropMap" class="location-map" title="Destination location map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe></div>
+<div id="dropInputWrap" hidden><div class="suggestion-wrap"><input id="drop" type="text" placeholder="Enter drop address in Bengaluru" autocomplete="off" aria-autocomplete="list" aria-controls="dropSuggestions"><div id="dropSuggestions" class="address-suggestions" role="listbox" hidden></div></div><div id="dropMap" class="location-map" role="application" aria-label="Drop location map" hidden></div></div>
 <div id="dropTerminalWrap" class="fresh-options terminal-options">
 <button type="button" class="fresh-option terminal-choice" data-terminal="T1">Terminal 1</button>
 <button type="button" class="fresh-option terminal-choice" data-terminal="T2">Terminal 2</button>
@@ -48,6 +49,8 @@
 <div id="toast" class="toast" role="alert"></div>
 </form>
 </main>
+<style>.location-map{pointer-events:auto;touch-action:pan-y}.kavilo-location-marker{background:transparent;border:0}.kavilo-location-marker span{display:block;width:18px;height:18px;border-radius:50%;background:#1683ff;border:3px solid #fff;box-shadow:0 1px 7px #0008}.leaflet-container{z-index:1}.suggestion-wrap .address-suggestions{z-index:1000}</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="backend.js"></script>
 <script src="app.js"></script>
 </body></html>
