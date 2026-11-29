@@ -18,3 +18,5 @@
 .address-suggestion{display:block;width:100%;padding:12px 13px;border:0;border-bottom:1px solid #eef1f4;background:white;text-align:left;color:var(--ink);font:13px/1.45 'DM Sans',sans-serif;cursor:pointer}
 .address-suggestion:last-child{border-bottom:0}
 .address-suggestion:active,.address-suggestion:hover{background:#fff7ef}
+
+.location-map{pointer-events:none}

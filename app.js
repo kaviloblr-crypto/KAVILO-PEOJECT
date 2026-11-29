@@ -30,7 +30,13 @@ function booking(){
   Q('#pickupInputWrap').hidden=trip!=='toAirport';Q('#pickupTerminalWrap').hidden=trip!=='fromAirport';
   Q('#dropInputWrap').hidden=trip!=='fromAirport';Q('#dropTerminalWrap').hidden=trip!=='toAirport';
   Q('#useLocation').hidden=trip!=='toAirport';
-  if(trip==='toAirport'){hideMap('#dropMap');clearSuggestions()}else hideMap('#pickupMap');
+  if(trip==='toAirport'){
+   hideMap('#dropMap');clearSuggestions();
+   if(pickupCoords)showMap('#pickupMap',pickupCoords.lat,pickupCoords.lng);
+  }else{
+   hideMap('#pickupMap');
+   if(dropCoords)showMap('#dropMap',dropCoords.lat,dropCoords.lng);
+  }
   Q('#passengerCount').textContent=passengers;Q('#minus').disabled=passengers<=1;Q('#plus').disabled=passengers>=3;
  };
  document.querySelectorAll('[data-trip]').forEach(el=>el.addEventListener('click',()=>{trip=el.dataset.trip;terminal='';draw()}));
@@ -38,7 +44,23 @@ function booking(){
  document.querySelectorAll('.terminal-choice').forEach(el=>el.addEventListener('click',()=>{terminal=el.dataset.terminal;draw()}));
  Q('#minus').addEventListener('click',()=>{passengers=Math.max(1,passengers-1);draw()});
  Q('#plus').addEventListener('click',()=>{passengers=Math.min(3,passengers+1);draw()});
+ const geocodeForMap=async(address,target,which)=>{
+  try{
+   let q=String(address||'').trim();if(!q)return;
+   if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
+   const response=await fetch(photonBase+'/api/?limit=1&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(q),{mode:'cors'});
+   if(!response.ok)return;
+   const data=await response.json(),coords=data&&data.features&&data.features[0]&&data.features[0].geometry&&data.features[0].geometry.coordinates;
+   if(!coords||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return;
+   if(which==='pickup'&&trip==='toAirport'&&Q('#pickup').value.trim()===address){pickupCoords={lat:Number(coords[1]),lng:Number(coords[0])};showMap(target,pickupCoords.lat,pickupCoords.lng)}
+   if(which==='drop'&&trip==='fromAirport'&&Q('#drop').value.trim()===address){dropCoords={lat:Number(coords[1]),lng:Number(coords[0])};showMap(target,dropCoords.lat,dropCoords.lng)}
+  }catch(error){console.warn('KAVILO Photon map lookup failed:',error)}
+ };
  Q('#pickup').addEventListener('input',()=>{pickupCoords=null;hideMap('#pickupMap')});
+ Q('#pickup').addEventListener('blur',()=>{const value=Q('#pickup').value.trim();if(value&&!pickupCoords)geocodeForMap(value,'#pickupMap','pickup')});
+ Q('#drop').addEventListener('blur',()=>{
+  const value=Q('#drop').value.trim();if(value&&!dropCoords)geocodeForMap(value,'#dropMap','drop');
+ });
  Q('#drop').addEventListener('input',()=>{
   dropCoords=null;hideMap('#dropMap');clearSuggestions();
   const query=Q('#drop').value.trim(),token=++suggestRequest;
