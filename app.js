@@ -7,6 +7,24 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
   const a=item&&item.address||{},lat=Number(item&&item.lat),lon=Number(item&&item.lon);
   return inside(lat,lon)&&String(a.country_code||'').toLowerCase()==='in'&&(!a.state||/karnataka/i.test(a.state));
  };
+ const distanceFromBengaluru=(lat,lon)=>{
+  const rad=value=>value*Math.PI/180, dLat=rad(Number(lat)-12.97),dLon=rad(Number(lon)-77.59);
+  const a=Math.sin(dLat/2)**2+Math.cos(rad(12.97))*Math.cos(rad(Number(lat)))*Math.sin(dLon/2)**2;
+  return 6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+ };
+ const suggestionLabel=item=>{
+  const a=item.address||{},name=String(item.name||String(item.display_name||'').split(',')[0]).trim();
+  const candidates=[a.suburb,a.neighbourhood,a.quarter,a.residential,a.city_district,a.town,a.village,a.municipality,a.city];
+  const areas=[];
+  for(const value of candidates){
+   const part=String(value||'').trim();
+   if(part&&!/^bengaluru$|^bangalore$/i.test(part)&&part.toLowerCase()!==name.toLowerCase()&&!areas.some(x=>x.toLowerCase()===part.toLowerCase()))areas.push(part);
+   if(areas.length===2)break;
+  }
+  const postcode=String(a.postcode||'').trim();
+  const suffix=[...areas,...(postcode?[postcode]:[])].join(', ');
+  return suffix?name+' - '+suffix:String(item.display_name||name);
+ };
  const request=url=>{
   const run=async()=>{
    const wait=Math.max(0,1000-(Date.now()-lastRequestAt));
@@ -20,9 +38,12 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
  };
  const search=async query=>{
   const q=String(query||'').trim();if(!q)return [];
-  const params=new URLSearchParams({format:'jsonv2',q,addressdetails:'1',limit:'5',viewbox:'77.30,12.70,77.85,13.20',bounded:'1',countrycodes:'in',lat:'12.97',lon:'77.59'});
+  const params=new URLSearchParams({format:'jsonv2',q,addressdetails:'1',limit:'10',viewbox:'77.30,12.70,77.85,13.20',bounded:'1',countrycodes:'in',lat:'12.97',lon:'77.59'});
   const rows=await request('https://nominatim.openstreetmap.org/search?'+params.toString());
-  return (Array.isArray(rows)?rows:[]).filter(inIndiaBengaluru).slice(0,5);
+  return (Array.isArray(rows)?rows:[])
+   .filter(item=>inside(item&&item.lat,item&&item.lon)&&inIndiaBengaluru(item))
+   .sort((a,b)=>distanceFromBengaluru(a.lat,a.lon)-distanceFromBengaluru(b.lat,b.lon))
+   .slice(0,5);
  };
  const reverse=async(lat,lon)=>{
   if(!inside(lat,lon))throw new Error('Choose a pickup location within Bengaluru.');
@@ -72,14 +93,30 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
    timer=setTimeout(async()=>{
     try{
      const rows=await search(q);if(current!==token)return;
-     rows.forEach(item=>{
-      const button=document.createElement('button');button.type='button';button.className='address-suggestion';button.textContent=item.display_name;
-      button.addEventListener('click',()=>{
-       token++;input.value=item.display_name;clearList();setPosition(Number(item.lat),Number(item.lon),{address:item.display_name});
+     if(rows.length){
+      rows.forEach(item=>{
+       const label=suggestionLabel(item);
+       const button=document.createElement('button');button.type='button';button.className='address-suggestion';button.textContent=label;button.setAttribute('role','option');
+       button.addEventListener('click',()=>{
+        token++;input.value=label;clearList();setPosition(Number(item.lat),Number(item.lon),{address:label});
+       });
+       list.appendChild(button);
       });
-      list.appendChild(button);
-     });
-     list.hidden=!list.children.length;
+     }else{
+      const message=document.createElement('div');message.className='address-suggestion';message.textContent='No results in Bengaluru. Try short building name';message.setAttribute('role','status');list.appendChild(message);
+      const useAddress=document.createElement('button');useAddress.type='button';useAddress.className='address-suggestion';useAddress.textContent='Use this address: '+q;useAddress.setAttribute('role','option');
+      useAddress.addEventListener('click',async()=>{
+       const expected=++token;useAddress.disabled=true;useAddress.textContent='Checking address…';
+       try{
+        const item=await geocode(q);
+        if(expected!==token)return;
+        if(item){const label=suggestionLabel(item);input.value=label;clearList();setPosition(Number(item.lat),Number(item.lon),{address:label})}
+        else{useAddress.disabled=false;useAddress.textContent='Use this address: '+q;err('This address could not be located within Bengaluru. Try a shorter building or area name.')}
+       }catch(error){if(expected===token){useAddress.disabled=false;useAddress.textContent='Use this address: '+q;err('Could not check this address. Please try again.')}}
+      });
+      list.appendChild(useAddress);
+     }
+     list.hidden=false;
     }catch(error){if(current===token)console.warn('KAVILO Nominatim suggestions failed:',error)}
    },500);
   });
