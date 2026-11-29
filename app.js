@@ -32,7 +32,7 @@ function booking(){
   }).filter(item=>item.label).sort((a,b)=>b.matchedWords-a.matchedWords||b.exactPhrase-a.exactPhrase||a.index-b.index);
   const best=ranked[0];
   // Do not attach a pin to an unrelated result when Photon lacks the typed shop/address.
-  if(!best||best.matchedWords<Math.min(2,words.length))return null;
+  if(!best||best.matchedWords<Math.max(2,Math.ceil(words.length*0.3)))return null;
   return best;
  };
  const geocodeTypedDrop=async(address)=>{
