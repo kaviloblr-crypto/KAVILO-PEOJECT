@@ -31,7 +31,7 @@ function calculate(rows){
    for(const p of pools){const first=p.members[0],firstT=actualLanding(first),same=p.members.some(x=>x.terminal===b.terminal);
     const gap=Math.abs(t-firstT)/60000;
     const sameTerminalGap=Math.min(...p.members.filter(x=>x.terminal===b.terminal).map(x=>Math.abs(t-actualLanding(x))/60000),Infinity);
-    const otherTerminalGap=Math.min(...p.members.filter(x=>x.terminal!==b.terminal).map(x=>Math.abs(t-minutes(x.date,x.flightLandingTime))/60000),Infinity);
+    const otherTerminalGap=Math.min(...p.members.filter(x=>x.terminal!==b.terminal).map(x=>Math.abs(t-actualLanding(x))/60000),Infinity);
     if(sameTerminalGap<=45||otherTerminalGap<=60){target=p;break}
    }
    if(!target){target={members:[]};pools.push(target)}target.members.push(b);
