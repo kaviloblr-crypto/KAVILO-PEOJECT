@@ -21,7 +21,7 @@
 </div>
 <div class="fresh-field">
 <label>Pickup Location</label>
-<div id="pickupInputWrap"><input id="pickup" type="text" placeholder="Enter pickup address in Bengaluru" autocomplete="street-address"></div>
+<div id="pickupInputWrap"><input id="pickup" type="text" placeholder="Enter pickup address in Bengaluru" autocomplete="street-address"><button type="button" id="useLocation" class="location-button">Use my current location</button><iframe id="pickupMap" class="location-map" title="Pickup location map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe></div>
 <div id="pickupTerminalWrap" class="fresh-options terminal-options" hidden>
 <button type="button" class="fresh-option terminal-choice" data-terminal="T1">Terminal 1</button>
 <button type="button" class="fresh-option terminal-choice" data-terminal="T2">Terminal 2</button>
@@ -29,7 +29,7 @@
 </div>
 <div class="fresh-field">
 <label>Drop Location</label>
-<div id="dropInputWrap" hidden><input id="drop" type="text" placeholder="Enter drop address in Bengaluru" autocomplete="street-address"></div>
+<div id="dropInputWrap" hidden><div class="suggestion-wrap"><input id="drop" type="text" placeholder="Enter drop address in Bengaluru" autocomplete="off" aria-autocomplete="list" aria-controls="dropSuggestions"><div id="dropSuggestions" class="address-suggestions" role="listbox" hidden></div></div><iframe id="dropMap" class="location-map" title="Destination location map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" hidden></iframe></div>
 <div id="dropTerminalWrap" class="fresh-options terminal-options">
 <button type="button" class="fresh-option terminal-choice" data-terminal="T1">Terminal 1</button>
 <button type="button" class="fresh-option terminal-choice" data-terminal="T2">Terminal 2</button>

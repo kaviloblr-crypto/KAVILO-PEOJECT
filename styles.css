@@ -7,3 +7,14 @@
 
 /* Ensure hidden location controls stay completely hidden despite grid layout rules. */
 #pickupInputWrap[hidden],#pickupTerminalWrap[hidden],#dropInputWrap[hidden],#dropTerminalWrap[hidden]{display:none!important}
+
+.location-button{display:block;margin-top:9px;width:100%;min-height:42px;border:1px solid #dce3eb;border-radius:9px;background:#f7fafc;color:var(--navy);font:700 13px 'DM Sans',sans-serif;cursor:pointer}
+.location-button:disabled{opacity:.65;cursor:wait}
+.location-map{display:block;width:100%;height:190px;margin-top:11px;border:1px solid var(--line);border-radius:11px;background:#eef2f5}
+.location-map[hidden]{display:none}
+.suggestion-wrap{position:relative}
+.address-suggestions{position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;max-height:230px;overflow-y:auto;background:white;border:1px solid #dce3eb;border-radius:10px;box-shadow:0 12px 28px #0A25401c}
+.address-suggestions[hidden]{display:none}
+.address-suggestion{display:block;width:100%;padding:12px 13px;border:0;border-bottom:1px solid #eef1f4;background:white;text-align:left;color:var(--ink);font:13px/1.45 'DM Sans',sans-serif;cursor:pointer}
+.address-suggestion:last-child{border-bottom:0}
+.address-suggestion:active,.address-suggestion:hover{background:#fff7ef}
