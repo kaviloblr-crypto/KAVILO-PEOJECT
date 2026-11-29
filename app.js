@@ -15,9 +15,7 @@ function booking(){
   Q('#pickupTerminalWrap').hidden=!toCity;
   Q('#dropInputWrap').hidden=!toCity;
   Q('#dropTerminalWrap').hidden=toCity;
-  Q('#passengerControls').hidden=cab!=='shared';
   Q('#passengerCount').textContent=passengers;
-  Q('#passengerValue').textContent=passengers;
   Q('#minus').disabled=passengers<=1;
   Q('#plus').disabled=passengers>=3;
  }
