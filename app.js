@@ -75,6 +75,22 @@ function booking(){
     const response=await fetch(photonBase+'/api/?limit=20&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(q),{mode:'cors'});
     if(!response.ok)throw new Error('Photon request failed');
     const data=await response.json();if(token!==suggestRequest||trip!=='fromAirport')return;
+    let features=data.features||[];
+    if(features.length<5){
+     try{
+      const broadResponse=await fetch(photonBase+'/api/?limit=20&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(query),{mode:'cors'});
+      if(broadResponse.ok){
+       const broadData=await broadResponse.json();
+       if(token!==suggestRequest||trip!=='fromAirport')return;
+       const seen=new Set(features.map(feature=>JSON.stringify(feature.geometry&&feature.geometry.coordinates)));
+       features=features.concat((broadData.features||[]).filter(feature=>{
+        const coords=feature.geometry&&feature.geometry.coordinates,key=JSON.stringify(coords);
+        if(!coords||seen.has(key))return false;
+        seen.add(key);return true;
+       }));
+      }
+     }catch(error){console.warn('KAVILO Photon broad address lookup failed:',error)}
+    }
     const list=Q('#dropSuggestions');list.innerHTML='';
     const normalize=value=>String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
     const typedWords=[...new Set(normalize(query).split(/\\s+/).filter(Boolean))];
