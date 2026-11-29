@@ -208,7 +208,7 @@ function booking(){
   const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal};
   if(trip==='toAirport'&&pickupCoords){row.pickupLat=pickupCoords.lat;row.pickupLng=pickupCoords.lng}
   if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
-  if(trip==='fromAirport'){row.flightNumber=Q('#airportFlightNumber').value.trim();row.flightArrivalTime=Q('#flightArrivalTime').value;row.pickupPoint=terminal==='T1'?'Parking 4':'Terminal 2 Basement 2';row.pickupTime=Q('#airportPickupTime').value;row.pickupSlotTime=Q('#airportPickupSlot').value}
+  if(trip==='fromAirport'){row.flightNumber=Q('#airportFlightNumber').value.trim();row.flightArrivalTime=Q('#flightArrivalTime').value;row.pickupPoint=terminal==='T1'?'Parking 4':'Terminal 2 Basement 2';row.pickupTime=Q('#airportPickupTime').value;row.pickupTimeValue=Q('#flightArrivalTime').value?String((Number(Q('#flightArrivalTime').value.slice(0,2))*60+Number(Q('#flightArrivalTime').value.slice(3,5))+30)%(24*60)/60|0).padStart(2,'0')+':'+String((Number(Q('#flightArrivalTime').value.slice(3,5))+30)%60).padStart(2,'0'):'';row.pickupSlotTime=Q('#airportPickupSlot').value}
   localStorage.setItem(D,JSON.stringify(row));location.href='details.html';
  });
  draw();
@@ -291,7 +291,7 @@ function details(){
  if(d.trip==='fromAirport'){
   Q('#flightNumber').value=d.flightNumber||'';
   if(shared){slot.innerHTML='';slot.add(new Option(d.pickupSlotTime||'Pickup slot unavailable',d.pickupSlotTime||''));slot.value=d.pickupSlotTime||'';slot.required=true;Q('#exactTime').hidden=true;Q('#exactTime').required=false}
-  else{Q('#exactTime').value=d.pickupTime||'';Q('#exactTime').readOnly=true;Q('#exactTime').hidden=false;Q('#exactTime').required=true;slot.hidden=true;slot.required=false}
+  else{Q('#exactTime').value=d.pickupTimeValue||'';Q('#exactTime').readOnly=true;Q('#exactTime').hidden=false;Q('#exactTime').required=true;slot.hidden=true;slot.required=false}
   Q('#timeLabel').textContent=shared?'Pickup slot time':'Pickup time';
   Q('#timeHelp').textContent='Calculated as 30 minutes after flight arrival. '+(d.pickupPoint?'Pickup Point: '+d.pickupPoint+'. ':'')+'Driver will inform you 15 min before your Pickup Time.';
  }
