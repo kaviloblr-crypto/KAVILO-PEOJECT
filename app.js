@@ -68,17 +68,28 @@ function booking(){
   if(query.length<3)return;
   suggestTimer=setTimeout(async()=>{
    try{
-    let q=query;if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
-    const response=await fetch(photonBase+'/api/?limit=5&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(q),{mode:'cors'});
+    let q=query;
+    if(!/bengaluru|bangalore/i.test(q))q+=', Bengaluru, Karnataka, India';
+    else if(!/karnataka/i.test(q))q+=', Karnataka, India';
+    else if(!/india/i.test(q))q+=', India';
+    const response=await fetch(photonBase+'/api/?limit=20&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(q),{mode:'cors'});
     if(!response.ok)throw new Error('Photon request failed');
     const data=await response.json();if(token!==suggestRequest||trip!=='fromAirport')return;
     const list=Q('#dropSuggestions');list.innerHTML='';
-    (data.features||[]).forEach(feature=>{
+    const normalize=value=>String(value||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+    const typedWords=[...new Set(normalize(query).split(/\\s+/).filter(Boolean))];
+    const ranked=(data.features||[]).map((feature,index)=>{
      const coords=feature.geometry&&feature.geometry.coordinates,p=feature.properties||{},label=formatPhotonAddress(p);
-     if(!coords||!label)return;
-     const option=document.createElement('button');option.type='button';option.className='address-suggestion';option.textContent=label;
+     if(!coords||!label||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))return null;
+     const searchable=normalize([label,...Object.values(p)].join(' '));
+     const matchedWords=typedWords.reduce((count,word)=>count+(searchable.includes(word)?1:0),0);
+     const exactPhrase=normalize(label).includes(normalize(query))?1:0;
+     return {feature,coords,label,index,matchedWords,exactPhrase};
+    }).filter(Boolean).sort((a,b)=>b.matchedWords-a.matchedWords||b.exactPhrase-a.exactPhrase||a.index-b.index);
+    ranked.forEach(item=>{
+     const option=document.createElement('button');option.type='button';option.className='address-suggestion';option.textContent=item.label;
      option.addEventListener('click',()=>{
-      Q('#drop').value=label;dropCoords={lat:Number(coords[1]),lng:Number(coords[0])};
+      Q('#drop').value=item.label;dropCoords={lat:Number(item.coords[1]),lng:Number(item.coords[0])};
       showMap('#dropMap',dropCoords.lat,dropCoords.lng);clearSuggestions();
      });
      list.appendChild(option);
