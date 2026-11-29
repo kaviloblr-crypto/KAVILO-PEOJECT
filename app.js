@@ -137,9 +137,12 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
 })();
 const K='kavilo',D='kavilo_booking_draft',G=()=>JSON.parse(localStorage.getItem(K)||'{}'),S=o=>localStorage.setItem(K,JSON.stringify({...G(),...o})),Q=s=>document.querySelector(s);
 function err(t){const e=Q('#toast');if(e){e.textContent=t;e.classList.add('show')}}
-function splash(){setTimeout(()=>location.href='login.html',3000)}
-function login(){Q('#send')?.addEventListener('click',()=>{const p=Q('#phone').value.trim();if(!/^[6-9]\d{9}$/.test(p))return err('Enter a valid 10-digit mobile number.');S({phone:p});Q('#otp').hidden=false;Q('#verify').hidden=false;Q('#send').hidden=true;err('Demo OTP: 123456. Live SMS is not configured.')});Q('#verify')?.addEventListener('click',()=>Q('#otp').value==='123456'?location.href='booking.html':err('Enter demo OTP 123456.'));Q('#guest')?.addEventListener('click',()=>location.href='booking.html')}
+function splash(){setTimeout(()=>location.href='login.html',2000)}
+function login(){Q('#loginButton')?.addEventListener('click',()=>{const name=Q('#fullName').value.trim(),phone=Q('#phone').value.trim(),otp=Q('#otp').value.trim();if(!name)return err('Enter your full name.');if(!/^[6-9]\d{9}$/.test(phone))return err('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.');if(otp!=='1234')return err('Enter demo OTP 1234.');localStorage.setItem('kavilo_user',JSON.stringify({name,phone}));S({phone});location.href='booking.html'});Q('#guest')?.addEventListener('click',()=>{localStorage.setItem('kavilo_user',JSON.stringify({name:'Guest',phone:''}));location.href='booking.html'})}
 function booking(){
+ const user=JSON.parse(localStorage.getItem('kavilo_user')||'{"name":"Guest","phone":""}');
+ const welcome=Q('#bookingWelcome');if(welcome)welcome.textContent='Hi, '+(user.name||'Guest');
+ Q('#logout')?.addEventListener('click',()=>{localStorage.removeItem('kavilo_user');location.href='login.html'});
  let trip='toAirport',cab='shared',passengers=1,terminal='',pickupCoords=null,dropCoords=null;
  const setSelected=(selector,attr,value)=>document.querySelectorAll(selector).forEach(el=>el.classList.toggle('selected',el.getAttribute(attr)===value));
  const pickupPicker=window.KaviloLocationPicker.create({inputId:'pickup',suggestionsId:'pickupSuggestions',mapId:'pickupMap',onChange:value=>{pickupCoords=value}});
