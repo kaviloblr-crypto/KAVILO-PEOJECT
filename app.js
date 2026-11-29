@@ -75,7 +75,7 @@ function details(){
     return routeInfo;
    }catch(error){
     routeError=true;
-    routeInfo={roadMinutes:60,totalMinutes:90,source:'fallback'};
+    routeInfo={roadMinutes:90,totalMinutes:90,source:'fallback'};
     return routeInfo;
    }
   })();
