@@ -29,6 +29,8 @@ function calculate(rows){
   list.forEach(b=>{
    const t=actualLanding(b);let target=null;
    for(const p of pools){
+    const occupied=p.members.reduce((n,x)=>n+Number(x.passengers||1),0);
+    if(occupied+Number(b.passengers||1)>3)continue;
     const sameGap=Math.min(...p.members.filter(x=>x.terminal===b.terminal).map(x=>Math.abs(t-actualLanding(x))/60000),Infinity);
     const otherGap=Math.min(...p.members.filter(x=>x.terminal!==b.terminal).map(x=>Math.abs(t-actualLanding(x))/60000),Infinity);
     if(sameGap<=45||otherGap<=60){target=p;break}
