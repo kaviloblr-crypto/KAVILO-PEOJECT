@@ -1,20 +1,21 @@
 # KAVILO - Airport Cab
 
-Responsive airport cab booking website.
+Customer booking demo and separate internal operations console.
 
-## Pages
-- index.html: 3-second branded splash screen
-- login.html: mobile number, demo OTP and guest access
-- booking.html: trip direction, pickup/drop and cab selection
-- details.html: pickup date, flight time, synchronized pickup time, passenger and luggage details
-- confirmation.html: booking summary
+## Customer demo
+Open the GitHub Pages site and create bookings for City to Airport or Airport to City.
 
-## Run
-Open index.html in a browser or enable GitHub Pages (Settings → Pages → Deploy from branch → main → /(root)).
+## Internal operations console
+Open `/admin.html` directly. It is not linked from customer pages.
 
-## Demo limitations
-- Demo OTP: 123456. Live OTP requires a server-side SMS provider.
-- Booking data is stored in browser localStorage only.
-- Sample fares: shared ₹299 per seat, sedan ₹899, SUV ₹1,299. Replace with approved pricing.
-- No live dispatch, payment, admin or driver integration is included yet.
-- assets/logo.svg is a vector recreation inspired by the logo supplied in chat; replace with the original logo asset for an exact match.
+Admin can set flight landing time for airport arrivals and update status:
+- On Time
+- Delayed 30 mins: the active shared group pickup moves by 15 minutes.
+- Delayed 1 hour+: that passenger is split into a separate next-group assignment; other group passengers remain grouped.
+
+Shared airport arrivals are grouped by travel date and destination, with a 45-minute same-terminal window. T1/T2 mixed groups may be combined within 60 minutes; route stops are ordered by landing time. Admin sees the stop sequence and calculated pickup.
+
+City-to-airport pickup calculation: flight departure time minus 2 hours airport buffer minus configured travel time (default 45 minutes). Admin can adjust travel time per booking.
+
+## Demo storage limitation
+This GitHub Pages build uses browser localStorage as a simulated data store. Customer and Admin views share records only in the same browser profile/device. It is suitable for an end-to-end concept demo, not production operations or private customer data. There is no authentication, server database, SMS, live flight feed, or cross-device synchronization. Deploy a protected API and database before real customer use.
