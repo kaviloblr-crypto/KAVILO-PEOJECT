@@ -3,17 +3,41 @@ function err(t){const e=Q('#toast');if(e){e.textContent=t;e.classList.add('show'
 function splash(){setTimeout(()=>location.href='login.html',3000)}
 function login(){Q('#send')?.addEventListener('click',()=>{const p=Q('#phone').value.trim();if(!/^[6-9]\d{9}$/.test(p))return err('Enter a valid 10-digit mobile number.');S({phone:p});Q('#otp').hidden=false;Q('#verify').hidden=false;Q('#send').hidden=true;err('Demo OTP: 123456. Live SMS is not configured.')});Q('#verify')?.addEventListener('click',()=>Q('#otp').value==='123456'?location.href='booking.html':err('Enter demo OTP 123456.'));Q('#guest')?.addEventListener('click',()=>location.href='booking.html')}
 function booking(){
- let trip='toAirport',cab='shared',passengers=1,vehicle='sedan';const draft=()=>JSON.parse(localStorage.getItem(D)||'{}');
- function route(){const airport='Kempegowda International Airport (BLR)';return trip==='toAirport'?{pickup:Q('#pickup').value.trim(),drop:airport}:{pickup:airport,drop:Q('#drop').value.trim()}}
- function draw(){document.querySelectorAll('[data-trip]').forEach(e=>e.classList.toggle('active',e.dataset.trip===trip));document.querySelectorAll('[data-cab]').forEach(e=>e.classList.toggle('active',e.dataset.cab===cab));const airport='Kempegowda International Airport (BLR)';Q('#pickup').readOnly=trip==='fromAirport';Q('#drop').readOnly=trip==='toAirport';Q('#pickup').value=trip==='fromAirport'?airport:(draft().pickup||Q('#pickup').value);Q('#drop').value=trip==='toAirport'?airport:(draft().drop||Q('#drop').value);Q('#pickup').placeholder=trip==='fromAirport'?airport:'Enter pickup address in Bengaluru';Q('#drop').placeholder=trip==='toAirport'?airport:'Enter drop address in Bengaluru';Q('#pickupHint').textContent=trip==='fromAirport'?'Kempegowda International Airport (BLR) · Select terminal above.':'Enter a Bengaluru area or full pickup address.';Q('#dropHint').textContent=trip==='toAirport'?'Kempegowda International Airport (BLR) · Select terminal below.':'Enter a Bengaluru area or full drop address.';Q('#terminalField').hidden=false;Q('#pickupField').appendChild(trip==='fromAirport'?Q('#terminalField'):document.createComment('terminal'));if(trip==='toAirport')Q('#dropField').appendChild(Q('#terminalField'));Q('#terminal').required=true;Q('#sharedOptions').hidden=cab!=='shared';Q('#personalOptions').hidden=cab!=='personal';Q('#passengerCount').textContent=passengers;Q('#minus').disabled=passengers<=1;Q('#plus').disabled=passengers>=3;document.querySelectorAll('.vehicle-option').forEach(e=>{e.classList.toggle('active',e.querySelector('input').value===vehicle);e.querySelector('input').checked=e.querySelector('input').value===vehicle});}
- document.querySelectorAll('[data-trip]').forEach(e=>e.onclick=()=>{trip=e.dataset.trip;if(trip==='toAirport'){Q('#pickup').value=draft().pickup||'';Q('#drop').value=''}else{Q('#pickup').value='';Q('#drop').value=draft().drop||''}Q('#terminal').value='';draw()});
- document.querySelectorAll('[data-cab]').forEach(e=>e.onclick=()=>{cab=e.dataset.cab;draw()});
- Q('#minus').onclick=()=>{passengers=Math.max(1,passengers-1);Q('#passengerCount').textContent=passengers;Q('#minus').disabled=passengers===1;Q('#plus').disabled=false;};
- Q('#plus').onclick=()=>{passengers=Math.min(3,passengers+1);Q('#passengerCount').textContent=passengers;Q('#plus').disabled=passengers===3;Q('#minus').disabled=false;};
- document.querySelectorAll('input[name="vehicle"]').forEach(e=>e.onchange=()=>{vehicle=e.value;draw()});
- ['pickup','drop'].forEach(id=>Q('#'+id).addEventListener('input',()=>{}));
- Q('#bookingForm').addEventListener('submit',e=>{e.preventDefault();const r=route();if((trip==='toAirport'&&!r.pickup)||(trip==='fromAirport'&&!r.drop))return err('Enter your Bengaluru '+(trip==='toAirport'?'pickup':'drop')+' location.');if(!Q('#terminal').value)return err('Please select Terminal 1 or Terminal 2.');const row={trip,cab,vehicle:cab==='personal'?vehicle:null,passengers:cab==='shared'?passengers:1,pickup:r.pickup,drop:r.drop,terminal:Q('#terminal').value};localStorage.setItem(D,JSON.stringify(row));location.href='details.html'});
- const old=draft();if(old.trip)trip=old.trip;if(old.cab)cab=old.cab;if(old.passengers)passengers=old.passengers;if(old.vehicle)vehicle=old.vehicle;draw();
+ let trip='toAirport',cab='shared',passengers=1,terminal='';
+ const saved=()=>JSON.parse(localStorage.getItem(D)||'{}');
+ const setSelected=(selector,attr,value)=>document.querySelectorAll(selector).forEach(el=>el.classList.toggle('selected',el.getAttribute(attr)===value));
+ function draw(){
+  setSelected('[data-trip]','data-trip',trip);
+  setSelected('[data-cab]','data-cab',cab);
+  document.querySelectorAll('.terminal-choice').forEach(el=>el.classList.toggle('selected',el.dataset.terminal===terminal));
+  const toCity=trip==='fromAirport';
+  Q('#pickupInputWrap').hidden=toCity;
+  Q('#pickupTerminalWrap').hidden=!toCity;
+  Q('#dropInputWrap').hidden=!toCity;
+  Q('#dropTerminalWrap').hidden=toCity;
+  Q('#passengerControls').hidden=cab!=='shared';
+  Q('#passengerCount').textContent=passengers;
+  Q('#passengerValue').textContent=passengers;
+  Q('#minus').disabled=passengers<=1;
+  Q('#plus').disabled=passengers>=3;
+ }
+ document.querySelectorAll('[data-trip]').forEach(el=>el.addEventListener('click',()=>{trip=el.dataset.trip;terminal='';draw()}));
+ document.querySelectorAll('[data-cab]').forEach(el=>el.addEventListener('click',()=>{cab=el.dataset.cab;draw()}));
+ document.querySelectorAll('.terminal-choice').forEach(el=>el.addEventListener('click',()=>{terminal=el.dataset.terminal;draw()}));
+ Q('#minus').addEventListener('click',()=>{passengers=Math.max(1,passengers-1);draw()});
+ Q('#plus').addEventListener('click',()=>{passengers=Math.min(3,passengers+1);draw()});
+ Q('#bookingForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const pickup=trip==='toAirport'?Q('#pickup').value.trim():'Terminal '+(terminal==='T1'?'1':'2');
+  const drop=trip==='toAirport'?'Terminal '+(terminal==='T1'?'1':'2'):Q('#drop').value.trim();
+  if(!terminal)return err('Please choose Terminal 1 or Terminal 2.');
+  if(trip==='toAirport'&&!pickup)return err('Enter pickup address in Bengaluru.');
+  if(trip==='fromAirport'&&!drop)return err('Enter drop address in Bengaluru.');
+  const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal};
+  localStorage.setItem(D,JSON.stringify(row));
+  location.href='details.html';
+ });
+ draw();
 }
 function money(n){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n)}
 function details(){

@@ -1,15 +1,57 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Book your airport cab · KAVILO</title><link rel="stylesheet" href="styles.css"><link rel="icon" type="image/jpeg" href="assets/kavilo-logo.jpg"><link rel="apple-touch-icon" href="assets/kavilo-logo.jpg"></head><body data-page="booking">
-<header class="bar"><div class="wrap barin"><a class="brand" href="booking.html"><img src="assets/kavilo-logo.jpg" alt="KAVILO"></a><span class="muted">BENGALURU AIRPORT · BLR</span></div></header>
-<section class="hero"><div class="wrap"><div class="eyebrow">KAVILO AIRPORT CAB</div><h1>Your airport ride, made simple.</h1><p>Choose your journey and the cab that suits you.</p></div></section>
-<main class="wrap booking-wrap"><form class="panel" id="bookingForm">
-<div class="step-label">STEP 1 OF 2 · JOURNEY & CAB</div><h2 class="title">Trip direction</h2><p class="sub">Where would you like to travel?</p>
-<div class="choices"><button class="choice active" type="button" data-trip="toAirport"><b>City to Airport</b><small>Pickup in Bengaluru · Drop at BLR</small></button><button class="choice" type="button" data-trip="fromAirport"><b>Airport to City</b><small>Pickup at BLR · Drop in Bengaluru</small></button></div>
-<div class="grid"><div class="field" id="pickupField"><label for="pickup">Pickup location</label><input id="pickup" list="blrZones" placeholder="Enter pickup address in Bengaluru" autocomplete="street-address"><small class="helper" id="pickupHint">Enter a Bengaluru area or address.</small></div><div class="field" id="dropField"><label for="drop">Drop location</label><input id="drop" list="blrZones" placeholder="Kempegowda International Airport (BLR)" readonly><small class="helper" id="dropHint">Airport destination.</small><div class="field airport-terminal" id="terminalField"><label for="terminal">Terminal</label><select id="terminal" required><option value="">Select terminal</option><option value="T1">Terminal 1</option><option value="T2">Terminal 2</option></select></div></div></div>
-<datalist id="blrZones"><option value="HSR Layout"></option><option value="Electronic City"></option><option value="Whitefield"></option><option value="Hebbal"></option><option value="Indiranagar"></option><option value="Koramangala"></option><option value="Jayanagar"></option><option value="Yelahanka"></option><option value="MG Road"></option><option value="Marathahalli"></option><option value="Sarjapur Road"></option><option value="Rajajinagar"></option><option value="Banashankari"></option></datalist>
-<div class="section-rule"></div><h2 class="title">Choose your cab</h2><p class="sub">Choose a shared ride or a private cab for your group.</p>
-<div class="cabgrid"><button class="cab active" type="button" data-cab="shared"><span class="ico">🚕</span><b>Shared Cab</b><small>Share with up to 3 passengers</small></button><button class="cab" type="button" data-cab="personal"><span class="ico">🚘</span><b>Personal Cab</b><small>No Sharing, Private Cab</small></button></div>
-<section id="sharedOptions" class="selection-box"><div class="section-heading"><div><b>Passengers</b><small class="helper">Select 1 to 3 passengers</small></div><div class="counter"><button type="button" id="minus" aria-label="Remove passenger">−</button><strong id="passengerCount">1</strong><button type="button" id="plus" aria-label="Add passenger">+</button></div></div><p class="helper">Shared fare is calculated per person and for your selected passenger count.</p></section>
-<section id="personalOptions" class="selection-box" hidden><b>Select your vehicle</b><div class="vehicle-grid"><label class="vehicle-option active"><input type="radio" name="vehicle" value="sedan" checked><span><b>Sedan</b><small>4 Members</small></span></label><label class="vehicle-option"><input type="radio" name="vehicle" value="suv"><span><b>SUV</b><small>5 Members</small></span></label></div></section>
-
-<div class="actions"><button class="btn primary" type="submit">Continue →</button></div><div id="toast" class="toast" role="alert"></div></form></main>
-<script src="backend.js"></script><script src="app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KAVILO | Book Your Ride</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/jpeg" href="assets/kavilo-logo.jpg">
+</head>
+<body data-page="booking">
+<header class="bar"><div class="wrap barin"><a class="brand" href="booking.html"><img src="assets/kavilo-logo.jpg" alt="KAVILO"></a></div></header>
+<main class="wrap fresh-booking">
+<form id="bookingForm" class="panel fresh-panel">
+<h1>Book Your Ride</h1>
+<div class="fresh-field">
+<label>Trip Direction</label>
+<div class="fresh-options two">
+<button type="button" class="fresh-option selected" data-trip="toAirport">City to Airport</button>
+<button type="button" class="fresh-option" data-trip="fromAirport">Airport to City</button>
+</div>
+</div>
+<div class="fresh-field">
+<label>Pickup Location</label>
+<div id="pickupInputWrap"><input id="pickup" type="text" placeholder="Enter pickup address in Bengaluru" autocomplete="street-address"></div>
+<div id="pickupTerminalWrap" class="fresh-options terminal-options" hidden>
+<button type="button" class="fresh-option terminal-choice" data-terminal="T1">Terminal 1</button>
+<button type="button" class="fresh-option terminal-choice" data-terminal="T2">Terminal 2</button>
+</div>
+</div>
+<div class="fresh-field">
+<label>Drop Location</label>
+<div id="dropInputWrap" hidden><input id="drop" type="text" placeholder="Enter drop address in Bengaluru" autocomplete="street-address"></div>
+<div id="dropTerminalWrap" class="fresh-options terminal-options">
+<button type="button" class="fresh-option terminal-choice" data-terminal="T1">Terminal 1</button>
+<button type="button" class="fresh-option terminal-choice" data-terminal="T2">Terminal 2</button>
+</div>
+</div>
+<div class="fresh-field">
+<label>Choose Your Cab</label>
+<div class="fresh-cabs">
+<button type="button" class="fresh-cab selected" data-cab="shared"><b>Shared Cab</b><span>Share with up to 3 passengers</span><span class="fresh-counter"><span>−</span><strong id="passengerCount">1</strong><span>+</span></span></button>
+<button type="button" class="fresh-cab" data-cab="sedan"><b>Personal Cab - Sedan</b><span>4 Members only</span></button>
+<button type="button" class="fresh-cab" data-cab="suv"><b>Personal Cab - SUV</b><span>5 Members only</span></button>
+</div>
+<div class="fresh-passengers" id="passengerControls">
+<button type="button" id="minus" aria-label="Decrease passengers">−</button>
+<strong id="passengerValue">1</strong>
+<button type="button" id="plus" aria-label="Increase passengers">+</button>
+</div>
+</div>
+<button class="btn primary fresh-continue" type="submit">Continue</button>
+<div id="toast" class="toast" role="alert"></div>
+</form>
+</main>
+<script src="backend.js"></script>
+<script src="app.js"></script>
+</body></html>
