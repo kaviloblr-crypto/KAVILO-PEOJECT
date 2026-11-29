@@ -49,41 +49,47 @@ function details(){
  Q('#summaryTrip').textContent=d.trip==='toAirport'?'City to Airport':'Airport to City';Q('#summaryRoute').textContent=d.pickup+' → '+d.drop;Q('#summaryCab').textContent=d.cab==='shared'?'Shared Cab':(d.vehicle==='suv'?'Personal Cab · SUV':'Personal Cab · Sedan');Q('#summaryPassengers').textContent=d.passengers+' passenger'+(d.passengers===1?'':'s');
  const slots=['5:00–6:00 AM','6:00–7:00 AM','7:00–8:00 AM','8:00–9:00 AM','9:00–10:00 AM','10:00–11:00 AM','11:00 AM–12:00 PM','12:00–1:00 PM','1:00–2:00 PM','2:00–3:00 PM','3:00–4:00 PM','4:00–5:00 PM','5:00–6:00 PM','6:00–7:00 PM','7:00–8:00 PM','8:00–9:00 PM','9:00–10:00 PM','10:00–11:00 PM','11:00 PM–12:00 AM'];
  const slot=Q('#timeChoice'),shared=d.cab==='shared',cityShared=shared&&d.trip==='toAirport';
- let routePromise=null,routeInfo=null,routeError=false,slotStartMs=null,slotEndMs=null,slotReady=false,requestToken=0;
+ let routePromise=null,routeInfo=null,slotStartMs=null,slotEndMs=null,slotReady=false,requestToken=0;
  slot.innerHTML='';
  const fmt=x=>x.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+ const showTimingWarning=(message)=>{
+  const note=Q('#timingNote');note.hidden=false;note.textContent=message;note.classList.add('warning');
+ };
+ const clearTimingWarning=()=>{
+  const note=Q('#timingNote');note.hidden=false;note.textContent='We will take care of your flight timing.';note.classList.remove('warning');
+ };
  const getRouteMinutes=async()=>{
   if(routePromise)return routePromise;
   routePromise=(async()=>{
    try{
     let address=String(d.pickup||'').trim();
-    if(!address)throw new Error('Pickup address missing');
+    if(!address)throw new Error('Pickup address is empty');
     if(!/bengaluru|bangalore/i.test(address))address+=', Bengaluru, Karnataka, India';
-    const geoUrl='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q='+encodeURIComponent(address);
-    const geoResponse=await fetch(geoUrl,{headers:{'Accept':'application/json'}});
-    if(!geoResponse.ok)throw new Error('Address lookup failed');
-    const places=await geoResponse.json();
-    if(!places.length)throw new Error('Pickup address not found');
-    const origin=places[0];
-    const routeUrl='https://router.project-osrm.org/route/v1/driving/'+origin.lon+','+origin.lat+';77.7066,13.1986?overview=false';
-    const routeResponse=await fetch(routeUrl,{headers:{'Accept':'application/json'}});
-    if(!routeResponse.ok)throw new Error('OSRM request failed');
+    // Photon is used for browser-friendly OpenStreetMap geocoding; Nominatim's public
+    // service can reject browser-origin requests under its usage policy.
+    const geoUrl='https://photon.komoot.io/api/?limit=1&lang=en&lat=12.9716&lon=77.5946&q='+encodeURIComponent(address);
+    const geoResponse=await fetch(geoUrl,{mode:'cors',cache:'no-store'});
+    if(!geoResponse.ok)throw new Error('OpenStreetMap geocoding HTTP '+geoResponse.status);
+    const geo=await geoResponse.json();
+    const coords=geo&&geo.features&&geo.features[0]&&geo.features[0].geometry&&geo.features[0].geometry.coordinates;
+    if(!coords||!Number.isFinite(Number(coords[0]))||!Number.isFinite(Number(coords[1])))throw new Error('Pickup address could not be geocoded');
+    const routeUrl='https://router.project-osrm.org/route/v1/driving/'+Number(coords[0])+','+Number(coords[1])+';77.7066,13.1986?overview=false&alternatives=false&steps=false';
+    const routeResponse=await fetch(routeUrl,{mode:'cors',cache:'no-store'});
+    if(!routeResponse.ok)throw new Error('OSRM HTTP '+routeResponse.status);
     const route=await routeResponse.json();
-    if(route.code!=='Ok'||!route.routes||!route.routes.length)throw new Error('OSRM route unavailable');
-    const roadMinutes=Math.ceil(route.routes[0].duration/60);
-    routeInfo={roadMinutes,totalMinutes:roadMinutes+30,source:'OSRM'};
-    return routeInfo;
+    if(route.code!=='Ok'||!route.routes||!route.routes.length||!Number.isFinite(Number(route.routes[0].duration)))throw new Error('OSRM returned no drivable route');
+    const roadMinutes=Math.max(1,Math.ceil(Number(route.routes[0].duration)/60));
+    return {roadMinutes,totalMinutes:roadMinutes+30,source:'OSRM'};
    }catch(error){
-    routeError=true;
-    routeInfo={roadMinutes:90,totalMinutes:90,source:'fallback'};
-    return routeInfo;
+    console.warn('KAVILO OSRM route lookup failed:',error);
+    return {roadMinutes:90,totalMinutes:90,source:'fallback',reason:error&&error.message?error.message:'Network/CORS error'};
    }
   })();
   return routePromise;
  };
  const updateSlot=async()=>{
   const token=++requestToken;
-  slot.innerHTML='';slotReady=false;slotStartMs=null;slotEndMs=null;
+  slot.innerHTML='';slotReady=false;slotStartMs=null;slotEndMs=null;clearTimingWarning();
   const date=Q('#date').value,flight=Q('#departureTime').value;
   if(!date||!flight){
    slot.add(new Option('Pickup slot will appear here',''));slot.value='';
@@ -100,8 +106,9 @@ function details(){
   slotStartMs=startDate.getTime();slotEndMs=slotStartMs+3600000;
   const label=fmt(new Date(slotStartMs))+'–'+fmt(new Date(slotEndMs));
   slot.innerHTML='';slot.add(new Option(label,label));slot.value=label;slotReady=true;
-  const routeText=route.source==='OSRM'?'OSRM road estimate: '+route.roadMinutes+' min + 30 min extra buffer.':'Route lookup unavailable; using 90-minute fallback travel time.';
+  const routeText=route.source==='OSRM'?'OSRM road estimate: '+route.roadMinutes+' min + 30 min extra buffer.':'Route lookup unavailable ('+route.reason+'); using 90-minute fallback travel time.';
   Q('#timeHelp').textContent=routeText+' Your cab may arrive anytime in this 1-hour slot. The driver will call 10–15 minutes before arrival.';
+  if(slotEndMs<=Date.now())showTimingWarning('This pickup slot has already passed. Please select a later flight.');
  };
  if(cityShared){
   slot.add(new Option('Pickup slot will appear here',''));
@@ -124,7 +131,7 @@ function details(){
    if(!slotReady){await updateSlot();if(!slotReady)return err('Pickup slot is still being calculated. Please try Continue again.')}
    timeChoice=slot.value;
    const route=routeInfo||await getRouteMinutes();travelMinutes=route.totalMinutes;roadTravelMinutes=route.roadMinutes;travelTimeSource=route.source;
-   if(slotStartMs<=Date.now())return err('This pickup slot has already passed. Please select a later flight.');
+   if(slotEndMs<=Date.now()){showTimingWarning('This pickup slot has already passed. Please select a later flight.');window.alert('This pickup slot has already passed. Please select a later flight.');}
    if(slotStartMs-Date.now()<120*60000)window.alert('Shared cab must be booked at least 2 hours before pickup time.');
   }
   if(!timeChoice)return err('Please select a pickup time.');
