@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payment Details · KAVILO</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<style>
+.payment-wrap{max-width:620px;padding:34px 0 60px}
+.payment-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 8px 28px #0A25400b}
+.payment-card h1{font:800 27px Manrope;color:var(--navy);margin:0 0 22px}
+.payment-row{display:flex;justify-content:space-between;gap:16px;padding:17px 0;border-bottom:1px solid #eef1f4;font-size:15px}
+.payment-row:last-of-type{border-bottom:0}
+.payment-row span{color:var(--muted)}
+.payment-row strong{text-align:right;color:var(--navy)}
+.payment-row.total strong{font-size:21px}
+.payment-actions{display:grid;gap:12px;margin-top:24px}
+.payment-actions .btn{width:100%;min-height:52px}
+.payment-advance{background:var(--orange);color:#fff;border:0}
+.payment-continue{background:var(--orange);color:#fff;border:0;font-weight:800}
+.payment-continue:disabled{opacity:.45;cursor:not-allowed}
+.payment-toast{display:none;margin-top:14px;padding:12px;border-radius:10px;background:#fff0ed;color:#a12b1d;font-size:13px}
+.payment-toast.show{display:block}
+.payment-success{display:none;margin-top:14px;padding:13px;border-radius:10px;background:#e8f7f0;color:#176b4b;font-weight:700;text-align:center}
+.payment-success.show{display:block}
+@media(max-width:600px){.payment-wrap{padding:20px 0 40px}.payment-card{padding:19px}}
+</style>
+</head>
+<body>
+<header class="bar"><div class="wrap barin"><a class="brand" href="booking.html"><img src="logo.svg" width="140" height="40" alt="KAVILO"></a><span class="muted">PAYMENT</span></div></header>
+<main class="wrap payment-wrap">
+<section class="payment-card">
+<div class="step-label">STEP 3 · PAYMENT</div>
+<h1>Payment Details</h1>
+<div class="payment-row total"><span>Trip Amount</span><strong id="tripAmount">To be calculated</strong></div>
+<div class="payment-row"><span>Advance Payment (30%)</span><strong id="advanceAmount">To be calculated</strong></div>
+<div class="payment-row"><span>Driver To Pay / Remaining Amount</span><strong id="driverAmount">To be calculated</strong></div>
+<div class="payment-actions">
+<button class="btn payment-advance" id="payAdvance" type="button">Pay Advance</button>
+<button class="btn payment-continue" id="continueButton" type="button" disabled>Continue</button>
+</div>
+<div class="payment-success" id="paymentSuccess" role="status">Advance Payment Successful</div>
+<div class="payment-toast" id="paymentError" role="alert"></div>
+</section>
+</main>
+<script src="backend.js"></script>
+<script>
+(function(){
+ const state=JSON.parse(localStorage.getItem('kavilo')||'{}');
+ const bookingId=state.bookingId;
+ const row=bookingId&&window.KaviloBackend.get(bookingId);
+ const tripAmount=row&&[row.tripAmount,row.totalFare,row.fareAmount].find(v=>v!==undefined&&v!==null&&v!==''&&Number.isFinite(Number(v)));
+ const amount=tripAmount===undefined?null:Number(tripAmount);
+ const money=n=>'₹'+new Intl.NumberFormat('en-IN',{maximumFractionDigits:0}).format(n);
+ const advance=amount===null?null:Math.round((amount*.30)/10)*10;
+ const driver=amount===null?null:amount-advance;
+ const format=v=>v===null?'To be calculated':money(v);
+ document.getElementById('tripAmount').textContent=format(amount);
+ document.getElementById('advanceAmount').textContent=format(advance);
+ document.getElementById('driverAmount').textContent=format(driver);
+ const pay=document.getElementById('payAdvance'),next=document.getElementById('continueButton');
+ const error=document.getElementById('paymentError'),success=document.getElementById('paymentSuccess');
+ if(!row){pay.disabled=true;error.textContent='Booking details not found. Please return to travel details.';error.classList.add('show');}
+ if(row&&row.paymentStatus==='Advance Paid'){pay.disabled=true;pay.textContent='Advance Paid';next.disabled=false;success.classList.add('show');}
+ pay.addEventListener('click',function(){
+  if(!row)return;
+  window.KaviloBackend.update(bookingId,{advancePaid:advance,driverToPay:driver,paymentStatus:'Advance Paid',paymentDemo:true});
+  pay.disabled=true;pay.textContent='Advance Paid';next.disabled=false;error.classList.remove('show');success.classList.add('show');
+ });
+ next.addEventListener('click',function(){
+  if(!row)return;
+  const latest=window.KaviloBackend.get(bookingId);
+  if(!latest||latest.paymentStatus!=='Advance Paid'){error.textContent='Please pay advance to confirm booking.';error.classList.add('show');return;}
+  location.href='confirmation.html';
+ });
+})();
+</script>
+</body>
+</html>
