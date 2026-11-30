@@ -160,13 +160,13 @@ function booking(){
   if(trip==='toAirport'){dropPicker.hide();if(pickupCoords)pickupPicker.show();else pickupPicker.hide();pickupPicker.invalidate()}
   else{pickupPicker.hide();if(dropCoords)dropPicker.show();else dropPicker.hide();dropPicker.invalidate()}
   Q('#passengerCount').textContent=passengers;Q('#minus').disabled=passengers<=1;Q('#plus').disabled=passengers>=3;
-  document.querySelectorAll('[data-shared-only]').forEach(el=>el.hidden=cab!=='shared');
+  document.querySelectorAll('[data-shared-only]').forEach(el=>el.hidden=cab!=='shared');const trolley=Q('#trolleyCount'),backpack=Q('#backpackCount');if(trolley&&backpack){const limits=cab==='shared'?{t:passengers,b:passengers}:cab==='sedan'?{t:2,b:2}:{t:3,b:2};Q('#luggageRule').textContent=cab==='shared'?'Luggage: 1 Trolley + 1 Backpack per seat':cab==='sedan'?'Luggage: 2 Trolley + 2 Backpack included - Fixed':'Luggage: 3 Trolley + 2 Backpack included - Fixed';trolley.max=limits.t;backpack.max=limits.b;Q('#luggageWarning').hidden=Number(trolley.value)<=limits.t&&Number(backpack.value)<=limits.b;Q('#luggageWarning').textContent=cab==='sedan'?'Extra luggage not allowed in Sedan, please select SUV.':'Luggage exceeds the selected cab capacity.';}
  };
- document.querySelectorAll('[data-trip]').forEach(el=>el.addEventListener('click',()=>{trip=el.dataset.trip;terminal='';draw()}));
+ ['#trolleyCount','#backpackCount'].forEach(s=>Q(s).addEventListener('input',draw));document.querySelectorAll('input[name="tollOption"]').forEach(el=>el.addEventListener('change',()=>{Q('#tollNote').hidden=el.value!=='without_toll'||!el.checked}));document.querySelectorAll('[data-trip]').forEach(el=>el.addEventListener('click',()=>{trip=el.dataset.trip;terminal='';draw()}));
  document.querySelectorAll('[data-cab]').forEach(el=>el.addEventListener('click',()=>{cab=el.dataset.cab;draw()}));
  document.querySelectorAll('.terminal-choice').forEach(el=>el.addEventListener('click',()=>{terminal=el.dataset.terminal;draw()}));
- Q('#minus').addEventListener('click',()=>{passengers=Math.max(1,passengers-1);draw()});
- Q('#plus').addEventListener('click',()=>{passengers=Math.min(3,passengers+1);draw()});
+ Q('#minus').addEventListener('click',()=>{passengers=Math.max(1,passengers-1);Q('#trolleyCount').value=passengers;Q('#backpackCount').value=passengers;draw()});
+ Q('#plus').addEventListener('click',()=>{passengers=Math.min(3,passengers+1);Q('#trolleyCount').value=passengers;Q('#backpackCount').value=passengers;draw()});
  Q('#useLocation').addEventListener('click',()=>{
   if(!navigator.geolocation){err('Location is not available. Please type your pickup address.');return}
   const button=Q('#useLocation');button.disabled=true;button.textContent='Getting your location…';
@@ -188,12 +188,12 @@ function booking(){
   const submit=Q('#bookingForm').querySelector('[type="submit"]');submit.disabled=true;
   try{if(trip==='toAirport'&&!pickupCoords)await pickupPicker.geocode(pickup);if(trip==='fromAirport'&&!dropCoords)await dropPicker.geocode(drop)}
   catch(error){console.warn('KAVILO typed location lookup failed:',error)}
-  const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal,flightNumber};
+  const limits=cab==='shared'?{t:passengers,b:passengers}:cab==='sedan'?{t:2,b:2}:{t:3,b:2};const trolley=Number(Q('#trolleyCount').value),backpack=Number(Q('#backpackCount').value);if(trolley>limits.t||backpack>limits.b)return err(cab==='sedan'?'Extra luggage not allowed in Sedan, please select SUV.':'Luggage exceeds the selected cab capacity.');const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal,flightNumber,trolleyCount:trolley,backpackCount:backpack,tollOption:document.querySelector('input[name="tollOption"]:checked')?.value||'with_toll'};
   if(trip==='toAirport'&&pickupCoords){row.pickupLat=pickupCoords.lat;row.pickupLng=pickupCoords.lng}
   if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
   localStorage.setItem(D,JSON.stringify(row));location.href='details.html';
  });
- draw();
+ Q('#trolleyCount').value=cab==='shared'?passengers:(cab==='sedan'?2:3);Q('#backpackCount').value=cab==='shared'?passengers:2;draw();
 }
 function money(n){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n)}
 function details(){
@@ -201,7 +201,7 @@ function details(){
  Q('#summaryTrip').textContent=d.trip==='toAirport'?'City to Airport':'Airport to City';
  Q('#summaryRoute').textContent=d.pickup+' → '+d.drop;
  Q('#summaryCab').textContent=d.cab==='shared'?'Shared Cab':(d.vehicle==='suv'?'Personal Cab · SUV':'Personal Cab · Sedan');
- Q('#summaryPassengers').textContent=d.passengers+' passenger'+(d.passengers===1?'':'s');
+ Q('#summaryPassengers').textContent=d.passengers+' passenger'+(d.passengers===1?'':'s');Q('#summaryLuggageRule').textContent=d.cab==='shared'?'🧳 '+(d.trolleyCount||0)+' Trolley + 🎒 '+(d.backpackCount||0)+' Backpack ('+d.passengers+' seats)':d.vehicle==='sedan'?'🧳 2 Trolley + 🎒 2 Backpack included - Fixed':'🧳 3 Trolley + 🎒 2 Backpack included - Fixed';Q('#summaryToll').textContent=d.tollOption==='without_toll'?'Without Toll':'With Toll';Q('#summaryTollNote').hidden=d.tollOption!=='without_toll';
  Q('#flightNumber').value=d.flightNumber||'';
  const city=d.trip==='toAirport';
  Q('#cityAirportTiming').hidden=!city;Q('#airportCityTiming').hidden=city;
@@ -247,7 +247,7 @@ function details(){
   if(!pickupSlot||(!city&&!pickupTime))return err('Please complete the pickup timing.');
   if(isPersonal){const match=pickupSlot.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)/i);if(!match)return err('Please select a valid Pickup Slot Time.');let hour=Number(match[1])%12;if(match[3].toUpperCase()==='PM')hour+=12;const slotDate=new Date(date+'T'+String(hour).padStart(2,'0')+':'+match[2]+':00');const flight=city?departureTime:arrivalTime,flightMins=Number(flight.slice(0,2))*60+Number(flight.slice(3,5)),slotMins=hour*60+Number(match[2]);if((city&&flightMins<120)||(!city&&flightMins>=1410))slotDate.setDate(slotDate.getDate()+(city?-1:1));if(Date.now()+120*60000>slotDate.getTime()){const toast=Q('#toast');toast.classList.add('personal-cutoff');return err('Personal Cab must be booked at least 2 hours before pickup. Please select a later flight / time.');}}
   const id='KVL'+Date.now().toString().slice(-8);
-  const row={...d,id,date,name:name||'Guest',phone,flight:d.flightNumber||'',departureTime,flightArrivalTime:arrivalTime,pickupTime,pickupTimeValue:pickupTime,pickupSlotTime:pickupSlot,flightStatus:'onTime',flightLandingTime:'',timeMode:city||d.cab==='shared'||isPersonal?'slot':'exact',timeChoice:city||d.cab==='shared'||isPersonal?pickupSlot:pickupTime,createdAt:new Date().toISOString()};
+  const row={...d,id,date,name:name||'Guest',phone,tollOption:d.tollOption||'with_toll',trolleyCount:d.trolleyCount||0,backpackCount:d.backpackCount||0,flight:d.flightNumber||'',departureTime,flightArrivalTime:arrivalTime,pickupTime,pickupTimeValue:pickupTime,pickupSlotTime:pickupSlot,flightStatus:'onTime',flightLandingTime:'',timeMode:city||d.cab==='shared'||isPersonal?'slot':'exact',timeChoice:city||d.cab==='shared'||isPersonal?pickupSlot:pickupTime,createdAt:new Date().toISOString()};
   window.KaviloBackend.upsert(row);S({bookingId:id,phone});localStorage.removeItem(D);location.href='confirmation.html';
  });
 }
