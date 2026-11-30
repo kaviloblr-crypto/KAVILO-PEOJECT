@@ -223,7 +223,7 @@ function details(){
   if(!arrival){Q('#airportPickupTime').value='';Q('#airportPickupSlot').value='';personalAirportSlot.value='';return}
   const [h,m]=arrival.split(':').map(Number),pickup=(h*60+m+30)%1440,start=Math.floor(pickup/60)*60,value=format(start)+' – '+format(start+60);
   Q('#airportPickupTime').value=String(Math.floor(pickup/60)).padStart(2,'0')+':'+String(pickup%60).padStart(2,'0');
-  Q('#airportPickupSlot').value=value;personalAirportSlot.value=value;
+  Q('#airportPickupSlot').value=format(start)+' - '+format(start+60);personalAirportSlot.value=value;
  };
  Q('#flightArrivalTime').addEventListener('input',updateAirportPickup);
  Q('#pickupPoint').textContent='Pickup Point: '+(d.terminal==='T1'?'Parking 4':'Terminal 2 Basement 2');
