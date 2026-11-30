@@ -205,7 +205,7 @@ function details(){
  const city=d.trip==='toAirport';
  Q('#cityAirportTiming').hidden=!city;Q('#airportCityTiming').hidden=city;
  const slots=['12:00 AM – 1:00 AM','1:00 AM – 2:00 AM','2:00 AM – 3:00 AM','3:00 AM – 4:00 AM','4:00 AM – 5:00 AM','5:00 AM – 6:00 AM','6:00 AM – 7:00 AM','7:00 AM – 8:00 AM','8:00 AM – 9:00 AM','9:00 AM – 10:00 AM','10:00 AM – 11:00 AM','11:00 AM – 12:00 PM','12:00 PM – 1:00 PM','1:00 PM – 2:00 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM','5:00 PM – 6:00 PM','6:00 PM – 7:00 PM','7:00 PM – 8:00 PM','8:00 PM – 9:00 PM','9:00 PM – 10:00 PM','10:00 PM – 11:00 PM','11:00 PM – 12:00 AM'];
- const slot=Q('#timeChoice');slots.forEach(s=>slot.add(new Option(s,s)));
+ const slot=Q('#timeChoice');slots.forEach(s=>slot.add(new Option(s,s)));Q('#timeChoice').required=city;Q('#departureTime').required=city;Q('#flightArrivalTime').required=!city;
  const format=mins=>{mins=(mins+1440)%1440;const h=Math.floor(mins/60),m=mins%60,ampm=h>=12?'PM':'AM',hour=h%12||12;return hour+':'+String(m).padStart(2,'0')+' '+ampm};
  const updateAirportPickup=()=>{
   const arrival=Q('#flightArrivalTime').value;
@@ -234,7 +234,7 @@ function details(){
   const pickupTime=city?'':Q('#airportPickupTime').value;
   if(!pickupSlot||(!city&&!pickupTime))return err('Please complete the pickup timing.');
   const id='KVL'+Date.now().toString().slice(-8);
-  const row={...d,id,date,name,phone,flight:d.flightNumber||'',departureTime,flightArrivalTime:arrivalTime,pickupTime,pickupSlotTime:pickupSlot,flightStatus:'onTime',flightLandingTime:'',timeMode:'slot',timeChoice:pickupSlot,createdAt:new Date().toISOString()};
+  const row={...d,id,date,name,phone,flight:d.flightNumber||'',departureTime,flightArrivalTime:arrivalTime,pickupTime,pickupTimeValue:pickupTime,pickupSlotTime:pickupSlot,flightStatus:'onTime',flightLandingTime:'',timeMode:city||d.cab==='shared'?'slot':'exact',timeChoice:city||d.cab==='shared'?pickupSlot:pickupTime,createdAt:new Date().toISOString()};
   window.KaviloBackend.upsert(row);S({bookingId:id,phone});localStorage.removeItem(D);location.href='confirmation.html';
  });
 }
