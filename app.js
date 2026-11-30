@@ -143,10 +143,12 @@ function booking(){
  const user=JSON.parse(localStorage.getItem('kavilo_user')||'{"name":"Guest","phone":""}');
  const welcome=Q('#bookingWelcome');if(welcome)welcome.textContent='Hi, '+(user.name||'Guest');
  Q('#logout')?.addEventListener('click',()=>{localStorage.removeItem('kavilo_user');location.href='login.html'});
- let trip='toAirport',cab='shared',passengers=1,terminal='',pickupCoords=null,dropCoords=null;
+ const saved=JSON.parse(localStorage.getItem(D)||'null');
+ let trip=saved?.trip||'toAirport',cab=saved?.cab==='personal'?(saved.vehicle||'sedan'):(saved?.cab||'shared'),passengers=saved?.passengers||1,terminal=saved?.terminal||'',pickupCoords=saved?.pickupLat&&saved?.pickupLng?{lat:saved.pickupLat,lng:saved.pickupLng}:null,dropCoords=saved?.dropLat&&saved?.dropLng?{lat:saved.dropLat,lng:saved.dropLng}:null;
  const setSelected=(selector,attr,value)=>document.querySelectorAll(selector).forEach(el=>el.classList.toggle('selected',el.getAttribute(attr)===value));
  const pickupPicker=window.KaviloLocationPicker.create({inputId:'pickup',suggestionsId:'pickupSuggestions',mapId:'pickupMap',onChange:value=>{pickupCoords=value}});
  const dropPicker=window.KaviloLocationPicker.create({inputId:'drop',suggestionsId:'dropSuggestions',mapId:'dropMap',onChange:value=>{dropCoords=value}});
+ if(saved){Q('#pickup').value=saved.trip==='toAirport'?saved.pickup||'':'';Q('#drop').value=saved.trip==='fromAirport'?saved.drop||'':'';Q('#airportFlightNumber').value=saved.flightNumber||'';if(pickupCoords)pickupPicker.setPosition(pickupCoords.lat,pickupCoords.lng,saved.pickup||'');if(dropCoords)dropPicker.setPosition(dropCoords.lat,dropCoords.lng,saved.drop||'')}
  const draw=()=>{
   setSelected('[data-trip]','data-trip',trip);setSelected('[data-cab]','data-cab',cab);
   document.querySelectorAll('.terminal-choice').forEach(el=>el.classList.toggle('selected',el.dataset.terminal===terminal));
@@ -155,8 +157,6 @@ function booking(){
   Q('#pickupInputWrap').hidden=trip!=='toAirport';Q('#pickupTerminalWrap').hidden=trip!=='fromAirport';
   Q('#dropInputWrap').hidden=trip!=='fromAirport';Q('#dropTerminalWrap').hidden=trip!=='toAirport';
   Q('#useLocation').hidden=trip!=='toAirport';
-  const point=terminal==='T1'?'Parking 4':terminal==='T2'?'Terminal 2 Basement 2':'Select a terminal to see the pickup point.';
-  Q('#airportPickupPoint').textContent=terminal?'Pickup Point: '+point:point;
   if(trip==='toAirport'){dropPicker.hide();if(pickupCoords)pickupPicker.show();else pickupPicker.hide();pickupPicker.invalidate()}
   else{pickupPicker.hide();if(dropCoords)dropPicker.show();else dropPicker.hide();dropPicker.invalidate()}
   Q('#passengerCount').textContent=passengers;Q('#minus').disabled=passengers<=1;Q('#plus').disabled=passengers>=3;
@@ -164,51 +164,32 @@ function booking(){
  document.querySelectorAll('[data-trip]').forEach(el=>el.addEventListener('click',()=>{trip=el.dataset.trip;terminal='';draw()}));
  document.querySelectorAll('[data-cab]').forEach(el=>el.addEventListener('click',()=>{cab=el.dataset.cab;draw()}));
  document.querySelectorAll('.terminal-choice').forEach(el=>el.addEventListener('click',()=>{terminal=el.dataset.terminal;draw()}));
- const updateAirportPickupTime=()=>{
-  const arrival=Q('#flightArrivalTime').value;
-  if(!arrival){Q('#airportPickupSlot').value='';Q('#airportPickupTime').value='';return}
-  const parts=arrival.split(':').map(Number);
-  if(parts.length!==2||parts.some(n=>!Number.isFinite(n))){Q('#airportPickupSlot').value='';Q('#airportPickupTime').value='';return}
-  const total=(parts[0]*60+parts[1]+30)%(24*60),start=Math.floor(total/60)*60,end=(start+60)%(24*60);
-  const format=mins=>{const h=Math.floor(mins/60),m=mins%60,ampm=h>=12?'PM':'AM',hour=h%12||12;return hour+':'+String(m).padStart(2,'0')+' '+ampm};
-  Q('#airportPickupTime').value=format(total);Q('#airportPickupSlot').value=format(start)+' - '+format(end);
- };
- Q('#flightArrivalTime').addEventListener('input',updateAirportPickupTime);
  Q('#minus').addEventListener('click',()=>{passengers=Math.max(1,passengers-1);draw()});
  Q('#plus').addEventListener('click',()=>{passengers=Math.min(3,passengers+1);draw()});
  Q('#useLocation').addEventListener('click',()=>{
   if(!navigator.geolocation){err('Location is not available. Please type your pickup address.');return}
   const button=Q('#useLocation');button.disabled=true;button.textContent='Getting your location…';
   navigator.geolocation.getCurrentPosition(async position=>{
-   try{
-    const ok=await pickupPicker.setLocation(position.coords.latitude,position.coords.longitude);
-    if(!ok)throw new Error('Current location is outside Bengaluru.');
-   }catch(error){err(error.message||'Could not get location. Please type address manually.')}
+   try{const ok=await pickupPicker.setLocation(position.coords.latitude,position.coords.longitude);if(!ok)throw new Error('Current location is outside Bengaluru.')}
+   catch(error){err(error.message||'Could not get location. Please type address manually.')}
    finally{button.disabled=false;button.textContent='Use My Location'}
-  },()=>{
-   err('Could not get location. Please allow location access or type your pickup address.');
-   button.disabled=false;button.textContent='Use My Location';
-  },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  },()=>{err('Could not get location. Please allow location access or type your pickup address.');button.disabled=false;button.textContent='Use My Location'},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
  });
  Q('#bookingForm').addEventListener('submit',async e=>{
   e.preventDefault();
+  const flightNumber=Q('#airportFlightNumber').value.trim();
   const pickup=trip==='toAirport'?Q('#pickup').value.trim():'Terminal '+(terminal==='T1'?'1':'2');
   const drop=trip==='toAirport'?'Terminal '+(terminal==='T1'?'1':'2'):Q('#drop').value.trim();
   if(!terminal)return err('Please choose Terminal 1 or Terminal 2.');
+  if(!flightNumber)return err('Enter your Flight Number.');
   if(trip==='toAirport'&&!pickup)return err('Enter pickup address in Bengaluru.');
   if(trip==='fromAirport'&&!drop)return err('Enter drop address in Bengaluru.');
-  if(trip==='fromAirport'&&!Q('#airportFlightNumber').value.trim())return err('Enter your Flight Number.');
-  if(trip==='fromAirport'&&!Q('#flightArrivalTime').value)return err('Enter your Flight Arrival Time.');
-  if(trip==='fromAirport')updateAirportPickupTime();
   const submit=Q('#bookingForm').querySelector('[type="submit"]');submit.disabled=true;
-  try{
-   if(trip==='toAirport'&&!pickupCoords)await pickupPicker.geocode(pickup);
-   if(trip==='fromAirport'&&!dropCoords)await dropPicker.geocode(drop);
-  }catch(error){console.warn('KAVILO typed location lookup failed:',error)}
-  const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal};
+  try{if(trip==='toAirport'&&!pickupCoords)await pickupPicker.geocode(pickup);if(trip==='fromAirport'&&!dropCoords)await dropPicker.geocode(drop)}
+  catch(error){console.warn('KAVILO typed location lookup failed:',error)}
+  const row={trip,cab:cab==='shared'?'shared':'personal',vehicle:cab==='shared'?null:cab,passengers:cab==='shared'?passengers:(cab==='sedan'?4:5),pickup,drop,terminal,flightNumber};
   if(trip==='toAirport'&&pickupCoords){row.pickupLat=pickupCoords.lat;row.pickupLng=pickupCoords.lng}
   if(trip==='fromAirport'&&dropCoords){row.dropLat=dropCoords.lat;row.dropLng=dropCoords.lng}
-  if(trip==='fromAirport'){row.flightNumber=Q('#airportFlightNumber').value.trim();row.flightArrivalTime=Q('#flightArrivalTime').value;row.pickupPoint=terminal==='T1'?'Parking 4':'Terminal 2 Basement 2';row.pickupTime=Q('#airportPickupTime').value;row.pickupTimeValue=Q('#flightArrivalTime').value?String((Number(Q('#flightArrivalTime').value.slice(0,2))*60+Number(Q('#flightArrivalTime').value.slice(3,5))+30)%(24*60)/60|0).padStart(2,'0')+':'+String((Number(Q('#flightArrivalTime').value.slice(3,5))+30)%60).padStart(2,'0'):'';row.pickupSlotTime=Q('#airportPickupSlot').value}
   localStorage.setItem(D,JSON.stringify(row));location.href='details.html';
  });
  draw();
@@ -216,114 +197,44 @@ function booking(){
 function money(n){return new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(n)}
 function details(){
  const d=JSON.parse(localStorage.getItem(D)||'null');if(!d)return location.href='booking.html';
- Q('#summaryTrip').textContent=d.trip==='toAirport'?'City to Airport':'Airport to City';Q('#summaryRoute').textContent=d.pickup+' → '+d.drop;Q('#summaryCab').textContent=d.cab==='shared'?'Shared Cab':(d.vehicle==='suv'?'Personal Cab · SUV':'Personal Cab · Sedan');Q('#summaryPassengers').textContent=d.passengers+' passenger'+(d.passengers===1?'':'s');
- const slots=['5:00–6:00 AM','6:00–7:00 AM','7:00–8:00 AM','8:00–9:00 AM','9:00–10:00 AM','10:00–11:00 AM','11:00 AM–12:00 PM','12:00–1:00 PM','1:00–2:00 PM','2:00–3:00 PM','3:00–4:00 PM','4:00–5:00 PM','5:00–6:00 PM','6:00–7:00 PM','7:00–8:00 PM','8:00–9:00 PM','9:00–10:00 PM','10:00–11:00 PM','11:00 PM–12:00 AM'];
- const slot=Q('#timeChoice'),shared=d.cab==='shared',cityShared=shared&&d.trip==='toAirport';
- let routePromise=null,routeInfo=null,slotStartMs=null,slotEndMs=null,slotReady=false,requestToken=0;
- slot.innerHTML='';
- const fmt=x=>x.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
- const showTimingWarning=(message)=>{
-  const note=Q('#timingNote');note.hidden=false;note.textContent=message;note.classList.add('warning');
+ Q('#summaryTrip').textContent=d.trip==='toAirport'?'City to Airport':'Airport to City';
+ Q('#summaryRoute').textContent=d.pickup+' → '+d.drop;
+ Q('#summaryCab').textContent=d.cab==='shared'?'Shared Cab':(d.vehicle==='suv'?'Personal Cab · SUV':'Personal Cab · Sedan');
+ Q('#summaryPassengers').textContent=d.passengers+' passenger'+(d.passengers===1?'':'s');
+ Q('#flightNumber').value=d.flightNumber||'';
+ const city=d.trip==='toAirport';
+ Q('#cityAirportTiming').hidden=!city;Q('#airportCityTiming').hidden=city;
+ const slots=['12:00 AM – 1:00 AM','1:00 AM – 2:00 AM','2:00 AM – 3:00 AM','3:00 AM – 4:00 AM','4:00 AM – 5:00 AM','5:00 AM – 6:00 AM','6:00 AM – 7:00 AM','7:00 AM – 8:00 AM','8:00 AM – 9:00 AM','9:00 AM – 10:00 AM','10:00 AM – 11:00 AM','11:00 AM – 12:00 PM','12:00 PM – 1:00 PM','1:00 PM – 2:00 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM','5:00 PM – 6:00 PM','6:00 PM – 7:00 PM','7:00 PM – 8:00 PM','8:00 PM – 9:00 PM','9:00 PM – 10:00 PM','10:00 PM – 11:00 PM','11:00 PM – 12:00 AM'];
+ const slot=Q('#timeChoice');slots.forEach(s=>slot.add(new Option(s,s)));
+ const format=mins=>{mins=(mins+1440)%1440;const h=Math.floor(mins/60),m=mins%60,ampm=h>=12?'PM':'AM',hour=h%12||12;return hour+':'+String(m).padStart(2,'0')+' '+ampm};
+ const updateAirportPickup=()=>{
+  const arrival=Q('#flightArrivalTime').value;
+  if(!arrival){Q('#airportPickupTime').value='';Q('#airportPickupSlot').value='';return}
+  const [h,m]=arrival.split(':').map(Number),pickup=(h*60+m+30)%1440,start=Math.floor(pickup/60)*60;
+  Q('#airportPickupTime').value=String(Math.floor(pickup/60)).padStart(2,'0')+':'+String(pickup%60).padStart(2,'0');
+  Q('#airportPickupSlot').value=format(start)+' - '+format(start+60);
  };
- const clearTimingWarning=()=>{
-  const note=Q('#timingNote');note.hidden=false;note.textContent='We will take care of your flight timing.';note.classList.remove('warning');
- };
- const getRouteMinutes=async()=>{
-  if(routePromise)return routePromise;
-  routePromise=(async()=>{
-   try{
-    let address=String(d.pickup||'').trim();
-    if(!address)throw new Error('Pickup address is empty');
-    if(!/bengaluru|bangalore/i.test(address))address+=', Bengaluru, Karnataka, India';
-    // Use the same bounded Nominatim geocoder as the booking location picker.
-    let coords;
-    if(Number.isFinite(Number(d.pickupLat))&&Number.isFinite(Number(d.pickupLng))){
-     coords=[Number(d.pickupLng),Number(d.pickupLat)];
-    }else{
-     const geo=await window.KaviloLocationPicker.geocode(address);
-     coords=geo?[Number(geo.lon),Number(geo.lat)]:null;
-     if(!coords||!Number.isFinite(coords[0])||!Number.isFinite(coords[1]))throw new Error('Pickup address could not be geocoded within Bengaluru');
-    }
-    const routeUrl='https://router.project-osrm.org/route/v1/driving/'+Number(coords[0])+','+Number(coords[1])+';77.7066,13.1986?overview=false&alternatives=false&steps=false';
-    const routeResponse=await fetch(routeUrl,{mode:'cors',cache:'no-store'});
-    if(!routeResponse.ok)throw new Error('OSRM HTTP '+routeResponse.status);
-    const route=await routeResponse.json();
-    if(route.code!=='Ok'||!route.routes||!route.routes.length||!Number.isFinite(Number(route.routes[0].duration)))throw new Error('OSRM returned no drivable route');
-    const roadMinutes=Math.max(1,Math.ceil(Number(route.routes[0].duration)/60));
-    return {roadMinutes,totalMinutes:roadMinutes+30,source:'OSRM'};
-   }catch(error){
-    console.warn('KAVILO OSRM route lookup failed:',error);
-    return {roadMinutes:90,totalMinutes:90,source:'fallback',reason:error&&error.message?error.message:'Network/CORS error'};
-   }
-  })();
-  return routePromise;
- };
- const updateSlot=async()=>{
-  const token=++requestToken;
-  slot.innerHTML='';slotReady=false;slotStartMs=null;slotEndMs=null;clearTimingWarning();
-  const date=Q('#date').value,flight=Q('#departureTime').value;
-  if(!date||!flight){
-   slot.add(new Option('Pickup slot will appear here',''));slot.value='';
-   Q('#timeHelp').textContent='Enter Flight Departure Time to calculate your pickup slot.';
-   return;
-  }
-  slot.add(new Option('Calculating pickup slot…',''));slot.value='';
-  Q('#timeHelp').textContent='Calculating road travel time from your pickup address to Bengaluru airport…';
-  const route=await getRouteMinutes();
-  if(token!==requestToken)return;
-  const flightMs=new Date(date+'T'+flight+':00').getTime();
-  const target=flightMs-(120+route.totalMinutes)*60000;
-  const startDate=new Date(target);startDate.setMinutes(0,0,0);
-  slotStartMs=startDate.getTime();slotEndMs=slotStartMs+3600000;
-  const label=fmt(new Date(slotStartMs))+'–'+fmt(new Date(slotEndMs));
-  slot.innerHTML='';slot.add(new Option(label,label));slot.value=label;slotReady=true;
-  const routeText=route.source==='OSRM'?'OSRM road estimate: '+route.roadMinutes+' min + 30 min extra buffer.':'Route lookup unavailable ('+route.reason+'); using 90-minute fallback travel time.';
-  Q('#timeHelp').textContent=routeText+' Your cab may arrive anytime in this 1-hour slot. The driver will call 10–15 minutes before arrival.';
-  if(slotStartMs<=Date.now())showTimingWarning('This pickup slot has already passed. Please select a later flight.');
- };
- if(cityShared){
-  slot.add(new Option('Pickup slot will appear here',''));
-  updateSlot();Q('#date').addEventListener('change',updateSlot);Q('#departureTime').addEventListener('input',updateSlot);
- }else{slots.forEach(s=>slot.add(new Option(s,s)))}
- slot.hidden=!shared;slot.required=shared;Q('#exactTime').hidden=shared;Q('#exactTime').required=!shared;Q('#timeLabel').textContent=shared?'Pickup time slot':'Exact pickup time';
- if(!cityShared)Q('#timeHelp').textContent=shared?'Your cab may arrive anytime within this 1-hour window. The driver will call 10–15 minutes before arrival.':'Your personal cab is scheduled for the exact time you select.';
- Q('#departureField').hidden=d.trip!=='toAirport';Q('#departureTime').required=d.trip==='toAirport';
- if(d.trip==='fromAirport'){
-  Q('#flightNumber').value=d.flightNumber||'';
-  if(shared){slot.innerHTML='';slot.add(new Option(d.pickupSlotTime||'Pickup slot unavailable',d.pickupSlotTime||''));slot.value=d.pickupSlotTime||'';slot.required=true;Q('#exactTime').hidden=true;Q('#exactTime').required=false}
-  else{Q('#exactTime').value=d.pickupTimeValue||'';Q('#exactTime').readOnly=true;Q('#exactTime').hidden=false;Q('#exactTime').required=true;slot.hidden=true;slot.required=false}
-  Q('#timeLabel').textContent=shared?'Pickup slot time':'Pickup time';
-  Q('#timeHelp').textContent='Calculated as 30 minutes after flight arrival. '+(d.pickupPoint?'Pickup Point: '+d.pickupPoint+'. ':'')+'Driver will inform you 15 min before your Pickup Time.';
- }
- const today=new Date();Q('#date').min=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);if(G().phone)Q('#phone').value=G().phone;
- Q('#detailsForm').addEventListener('submit',async e=>{
+ Q('#flightArrivalTime').addEventListener('input',updateAirportPickup);
+ Q('#pickupPoint').textContent='Pickup Point: '+(d.terminal==='T1'?'Parking 4':'Terminal 2 Basement 2');
+ const today=new Date();Q('#date').min=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
+ if(G().phone)Q('#phone').value=G().phone;
+ Q('#backToBooking').addEventListener('click',()=>{location.href='booking.html'});
+ Q('#detailsForm').addEventListener('submit',e=>{
   e.preventDefault();
-  const date=Q('#date').value,name=Q('#name').value.trim(),phone=Q('#phone').value.trim(),flight=Q('#flightNumber').value.trim(),departureTime=Q('#departureTime').value;
-  if(!name){Q('#name').focus();return err('Enter passenger name.')}
-  if(!date||!phone)return err('Please complete the required travel and passenger details.');
+  const date=Q('#date').value,name=Q('#name').value.trim(),phone=Q('#phone').value.trim();
+  const departureTime=city?Q('#departureTime').value:'';
+  const arrivalTime=city?'':Q('#flightArrivalTime').value;
+  if(!date||!name||!phone)return err('Please complete the required travel and passenger details.');
   if(!/^[6-9]\d{9}$/.test(phone))return err('Enter a valid 10-digit mobile number.');
   if(date<new Date().toISOString().slice(0,10))return err('Choose today or a future travel date.');
-  if(d.trip==='toAirport'&&!departureTime)return err('Enter your Flight Departure Time.');
-  let timeChoice=shared?slot.value:Q('#exactTime').value,travelMinutes=0,roadTravelMinutes=0,travelTimeSource='not-applicable';
-  if(cityShared){
-   if(!slotReady){await updateSlot();if(!slotReady)return err('Pickup slot is still being calculated. Please try Continue again.')}
-   timeChoice=slot.value;
-   const route=routeInfo||await getRouteMinutes();travelMinutes=route.totalMinutes;roadTravelMinutes=route.roadMinutes;travelTimeSource=route.source;
-   if(slotEndMs<=Date.now()){
-    const message='This pickup slot has already passed. Please select a later flight.';
-    showTimingWarning(message);
-    window.alert(message);
-    return;
-   }
-   if(slotStartMs-Date.now()<120*60000){
-    const message='Shared cab must be booked at least 2 hours before pickup time.';
-    showTimingWarning(message);
-    window.alert(message);
-   }
-  }
-  if(!timeChoice)return err('Please select a pickup time.');
+  if(city&&(!departureTime||!slot.value))return err('Select your pickup slot and Flight Departure Time.');
+  if(!city&&!arrivalTime)return err('Enter your Flight Arrival Time.');
+  if(!city)updateAirportPickup();
+  const pickupSlot=city?slot.value:Q('#airportPickupSlot').value;
+  const pickupTime=city?'':Q('#airportPickupTime').value;
+  if(!pickupSlot||(!city&&!pickupTime))return err('Please complete the pickup timing.');
   const id='KVL'+Date.now().toString().slice(-8);
-  const row={...d,id,date,name,phone,flight,departureTime,flightStatus:'onTime',flightLandingTime:'',timeMode:shared?'slot':'exact',timeChoice,travelMinutes,roadTravelMinutes,travelTimeSource,createdAt:new Date().toISOString()};
+  const row={...d,id,date,name,phone,flight:d.flightNumber||'',departureTime,flightArrivalTime:arrivalTime,pickupTime,pickupSlotTime:pickupSlot,flightStatus:'onTime',flightLandingTime:'',timeMode:'slot',timeChoice:pickupSlot,createdAt:new Date().toISOString()};
   window.KaviloBackend.upsert(row);S({bookingId:id,phone});localStorage.removeItem(D);location.href='confirmation.html';
  });
 }
