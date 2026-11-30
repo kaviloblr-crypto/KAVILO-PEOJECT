@@ -205,7 +205,13 @@ function details(){
  const city=d.trip==='toAirport';
  Q('#cityAirportTiming').hidden=!city;Q('#airportCityTiming').hidden=city;
  const slots=['12:00 AM – 1:00 AM','1:00 AM – 2:00 AM','2:00 AM – 3:00 AM','3:00 AM – 4:00 AM','4:00 AM – 5:00 AM','5:00 AM – 6:00 AM','6:00 AM – 7:00 AM','7:00 AM – 8:00 AM','8:00 AM – 9:00 AM','9:00 AM – 10:00 AM','10:00 AM – 11:00 AM','11:00 AM – 12:00 PM','12:00 PM – 1:00 PM','1:00 PM – 2:00 PM','2:00 PM – 3:00 PM','3:00 PM – 4:00 PM','4:00 PM – 5:00 PM','5:00 PM – 6:00 PM','6:00 PM – 7:00 PM','7:00 PM – 8:00 PM','8:00 PM – 9:00 PM','9:00 PM – 10:00 PM','10:00 PM – 11:00 PM','11:00 PM – 12:00 AM'];
- const slot=Q('#timeChoice');slots.forEach(s=>slot.add(new Option(s,s)));Q('#timeChoice').required=city;Q('#departureTime').required=city;Q('#flightArrivalTime').required=!city;
+ const slot=Q('#timeChoice');slots.forEach(s=>slot.add(new Option(s,s)));Q('#timeChoice').required=false;Q('#departureTime').required=city;Q('#flightArrivalTime').required=!city;
+ const departure=Q('#departureTime');
+ const timeLabel=mins=>{mins=(mins+1440)%1440;const h=Math.floor(mins/60),m=mins%60,ampm=h>=12?'PM':'AM',hour=h%12||12;return String(hour).padStart(2,'0')+':'+String(m).padStart(2,'0')+' '+ampm};
+ for(let mins=0;mins<1440;mins+=30){const value=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');departure.add(new Option(timeLabel(mins),value));}
+ const updateCityPickupSlot=()=>{if(!departure.value)return;const [h,m]=departure.value.split(':').map(Number),pickup=(h*60+m-180+1440)%1440,start=Math.floor(pickup/60)*60,value=format(start)+' – '+format(start+60);slot.value=value;if(!slot.value){const match=[...slot.options].find(o=>o.value===value);if(match)slot.value=match.value;}};
+ departure.addEventListener('change',updateCityPickupSlot);
+ if(city)updateCityPickupSlot();
  const format=mins=>{mins=(mins+1440)%1440;const h=Math.floor(mins/60),m=mins%60,ampm=h>=12?'PM':'AM',hour=h%12||12;return hour+':'+String(m).padStart(2,'0')+' '+ampm};
  const updateAirportPickup=()=>{
   const arrival=Q('#flightArrivalTime').value;
@@ -227,9 +233,10 @@ function details(){
   if(!date||!phone)return err('Please complete the required travel date and mobile number.');
   if(!/^[6-9]\d{9}$/.test(phone))return err('Enter a valid 10-digit mobile number.');
   if(date<new Date().toISOString().slice(0,10))return err('Choose today or a future travel date.');
-  if(city&&(!departureTime||!slot.value))return err('Select your pickup slot and Flight Departure Time.');
+  if(city&&!departureTime)return err('Select your Flight Departure Time.');
   if(!city&&!arrivalTime)return err('Enter your Flight Arrival Time.');
   if(!city)updateAirportPickup();
+  if(city&&!slot.value)updateCityPickupSlot();
   const pickupSlot=city?slot.value:Q('#airportPickupSlot').value;
   const pickupTime=city?'':Q('#airportPickupTime').value;
   if(!pickupSlot||(!city&&!pickupTime))return err('Please complete the pickup timing.');
