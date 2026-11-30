@@ -211,8 +211,8 @@ function details(){
  for(let mins=0;mins<1440;mins+=30){const value=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');departure.add(new Option(timeLabel(mins),value));}
  const updateCityPickupSlot=()=>{if(!departure.value)return;const [h,m]=departure.value.split(':').map(Number),pickup=(h*60+m-180+1440)%1440,start=Math.floor(pickup/60)*60,value=format(start)+' – '+format(start+60);slot.value=value;if(!slot.value){const match=[...slot.options].find(o=>o.value===value);if(match)slot.value=match.value;}};
  departure.addEventListener('change',updateCityPickupSlot);
- if(city)updateCityPickupSlot();
  const format=mins=>{mins=(mins+1440)%1440;const h=Math.floor(mins/60),m=mins%60,ampm=h>=12?'PM':'AM',hour=h%12||12;return hour+':'+String(m).padStart(2,'0')+' '+ampm};
+ if(city)updateCityPickupSlot();
  const updateAirportPickup=()=>{
   const arrival=Q('#flightArrivalTime').value;
   if(!arrival){Q('#airportPickupTime').value='';Q('#airportPickupSlot').value='';return}
