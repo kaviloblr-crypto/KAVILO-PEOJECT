@@ -38,14 +38,38 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
  };
  const search=async query=>{
   const q=String(query||'').trim();if(!q)return [];
+  const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+  const tokens=normalize(q).split(/\s+/).filter(Boolean);
+  const local=(window.KAVILO_BENGALURU_ADDRESSES||[]).filter(entry=>{
+   const words=normalize([entry.name,entry.area,entry.detail,entry.fullAddress,entry.type].join(' ')).split(/\s+/);
+   return tokens.every(token=>words.some(word=>word.startsWith(token)||word.includes(token)));
+  }).slice(0,5).map(entry=>({localEntry:entry,label:entry.fullAddress,lat:null,lon:null}));
   const params=new URLSearchParams({format:'jsonv2',q,addressdetails:'1',limit:'10',viewbox:'77.30,12.70,77.85,13.20',bounded:'1',countrycodes:'in',lat:'12.97',lon:'77.59'});
   const rows=await request('https://nominatim.openstreetmap.org/search?'+params.toString());
-  return (Array.isArray(rows)?rows:[])
-   .filter(item=>inside(item&&item.lat,item&&item.lon)&&inIndiaBengaluru(item))
-   .sort((a,b)=>distanceFromBengaluru(a.lat,a.lon)-distanceFromBengaluru(b.lat,b.lon))
-   .slice(0,5);
+  const remote=(Array.isArray(rows)?rows:[]).filter(item=>inside(item&&item.lat,item&&item.lon)&&inIndiaBengaluru(item)).sort((a,b)=>distanceFromBengaluru(a.lat,a.lon)-distanceFromBengaluru(b.lat,b.lon)).map(item=>({...item,label:suggestionLabel(item)}));
+  const combined=[...local,...remote],seen=new Set();
+  return combined.filter(item=>{const key=normalize(item.label);if(seen.has(key))return false;seen.add(key);return true}).slice(0,5);
+ };
+ const reverseLabel=item=>{
+  const a=item.address||{},building=a.building||a.amenity||a.shop||a.tourism||a.office||a.leisure;
+  const road=a.road||a.pedestrian||a.residential||a.footway;
+  const area=a.neighbourhood||a.suburb||a.quarter||a.city_district||a.town||a.city;
+  const parts=[building,road,area].map(x=>String(x||'').trim()).filter(Boolean);
+  return parts.filter((x,i)=>parts.findIndex(y=>y.toLowerCase()===x.toLowerCase())===i).join(', ')||String(item.display_name||'');
  };
  const reverse=async(lat,lon)=>{
+  if(!inside(lat,lon))throw new Error('Choose a pickup location within Bengaluru.');
+  const params=new URLSearchParams({format:'jsonv2',lat:String(lat),lon:String(lon),zoom:'18',addressdetails:'1'});
+  const item=await request('https://nominatim.openstreetmap.org/reverse?'+params.toString());
+  if(!item||!inIndiaBengaluru(item)||!item.display_name)throw new Error('Address not found within Bengaluru.');
+  return item;
+ };
+ const geocode=async query=>{
+  const q=String(query||'').trim();if(!q)return null;
+  const params=new URLSearchParams({format:'jsonv2',q,addressdetails:'1',limit:'5',viewbox:'77.30,12.70,77.85,13.20',bounded:'1',countrycodes:'in'});
+  const rows=await request('https://nominatim.openstreetmap.org/search?'+params.toString());
+  return (Array.isArray(rows)?rows:[]).filter(item=>inside(item&&item.lat,item&&item.lon)&&inIndiaBengaluru(item))[0]||null;
+ };async(lat,lon)=>{
   if(!inside(lat,lon))throw new Error('Choose a pickup location within Bengaluru.');
   const params=new URLSearchParams({format:'jsonv2',lat:String(lat),lon:String(lon),zoom:'18',addressdetails:'1'});
   const item=await request('https://nominatim.openstreetmap.org/reverse?'+params.toString());
@@ -68,7 +92,7 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
    try{
     const item=await reverse(lat,lon);
     if(expectedToken!==undefined&&expectedToken!==token)return;
-    input.value=item.display_name;coords={lat:Number(lat),lng:Number(lon)};notify();return true;
+    input.value=reverseLabel(item);coords={lat:Number(lat),lng:Number(lon)};notify();return true;
    }catch(error){if(expectedToken===undefined||expectedToken===token)console.warn('KAVILO Nominatim reverse lookup:',error);return false}
   };
   const setPosition=(lat,lon,{address,zoom=16}={})=>{
@@ -97,8 +121,13 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
       rows.forEach(item=>{
        const label=suggestionLabel(item);
        const button=document.createElement('button');button.type='button';button.className='address-suggestion';button.textContent=label;button.setAttribute('role','option');
-       button.addEventListener('click',()=>{
-        token++;input.value=label;clearList();setPosition(Number(item.lat),Number(item.lon),{address:label});
+       button.addEventListener('click',async()=>{
+        const expected=++token;clearList();
+        if(item.localEntry){
+         button.disabled=true;button.textContent='Locating '+label+'…';
+         try{const located=await geocode(item.localEntry.query);if(expected!==token)return;if(!located)throw new Error('This address could not be located within Bengaluru.');input.value=label;setPosition(Number(located.lat),Number(located.lon),{address:label});}
+         catch(error){if(expected===token){button.disabled=false;button.textContent=label;err(error.message||'Could not locate this address. Try another suggestion.')}}
+        }else{input.value=label;setPosition(Number(item.lat),Number(item.lon),{address:label})}
        });
        list.appendChild(button);
       });
