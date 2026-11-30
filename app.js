@@ -138,7 +138,7 @@ window.KaviloLocationPicker=window.KaviloLocationPicker||(()=>{
 const K='kavilo',D='kavilo_booking_draft',G=()=>JSON.parse(localStorage.getItem(K)||'{}'),S=o=>localStorage.setItem(K,JSON.stringify({...G(),...o})),Q=s=>document.querySelector(s);
 function err(t){const e=Q('#toast');if(e){e.textContent=t;e.classList.add('show')}}
 function splash(){setTimeout(()=>location.href='login.html',2000)}
-function login(){Q('#loginButton')?.addEventListener('click',()=>{const name=Q('#fullName').value.trim(),phone=Q('#phone').value.trim(),otp=Q('#otp').value.trim();if(!name)return err('Enter your full name.');if(!/^[6-9]\d{9}$/.test(phone))return err('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.');if(otp!=='1234')return err('Enter demo OTP 1234.');localStorage.setItem('kavilo_user',JSON.stringify({name,phone}));S({phone});location.href='booking.html'});Q('#guest')?.addEventListener('click',()=>{localStorage.setItem('kavilo_user',JSON.stringify({name:'Guest',phone:''}));location.href='booking.html'})}
+function login(){Q('#loginButton')?.addEventListener('click',()=>{const phone=Q('#phone').value.trim(),otp=Q('#otp').value.trim();if(!/^[6-9]\d{9}$/.test(phone))return err('Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9.');if(!/^\d{4}$/.test(otp)||otp!=='1234')return err('Enter demo OTP 1234.');localStorage.setItem('kavilo_user',JSON.stringify({phone}));S({phone});location.href='booking.html'});Q('#guest')?.addEventListener('click',()=>{localStorage.setItem('kavilo_user',JSON.stringify({phone:''}));location.href='booking.html'})}
 function booking(){
  const user=JSON.parse(localStorage.getItem('kavilo_user')||'{"name":"Guest","phone":""}');
  const welcome=Q('#bookingWelcome');if(welcome)welcome.textContent='Hi, '+(user.name||'Guest');
@@ -224,7 +224,7 @@ function details(){
   const date=Q('#date').value,name=Q('#name').value.trim(),phone=Q('#phone').value.trim();
   const departureTime=city?Q('#departureTime').value:'';
   const arrivalTime=city?'':Q('#flightArrivalTime').value;
-  if(!date||!name||!phone)return err('Please complete the required travel and passenger details.');
+  if(!date||!phone)return err('Please complete the required travel date and mobile number.');
   if(!/^[6-9]\d{9}$/.test(phone))return err('Enter a valid 10-digit mobile number.');
   if(date<new Date().toISOString().slice(0,10))return err('Choose today or a future travel date.');
   if(city&&(!departureTime||!slot.value))return err('Select your pickup slot and Flight Departure Time.');
@@ -234,7 +234,7 @@ function details(){
   const pickupTime=city?'':Q('#airportPickupTime').value;
   if(!pickupSlot||(!city&&!pickupTime))return err('Please complete the pickup timing.');
   const id='KVL'+Date.now().toString().slice(-8);
-  const row={...d,id,date,name,phone,flight:d.flightNumber||'',departureTime,flightArrivalTime:arrivalTime,pickupTime,pickupTimeValue:pickupTime,pickupSlotTime:pickupSlot,flightStatus:'onTime',flightLandingTime:'',timeMode:city||d.cab==='shared'?'slot':'exact',timeChoice:city||d.cab==='shared'?pickupSlot:pickupTime,createdAt:new Date().toISOString()};
+  const row={...d,id,date,name:name||'Guest',phone,flight:d.flightNumber||'',departureTime,flightArrivalTime:arrivalTime,pickupTime,pickupTimeValue:pickupTime,pickupSlotTime:pickupSlot,flightStatus:'onTime',flightLandingTime:'',timeMode:city||d.cab==='shared'?'slot':'exact',timeChoice:city||d.cab==='shared'?pickupSlot:pickupTime,createdAt:new Date().toISOString()};
   window.KaviloBackend.upsert(row);S({bookingId:id,phone});localStorage.removeItem(D);location.href='confirmation.html';
  });
 }
